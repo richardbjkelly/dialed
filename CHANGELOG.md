@@ -1311,6 +1311,16 @@ No visible changes — two structural changes behind the scenes.
 - The best-brew dots have a bigger tap area, with no change to how they look
 - Removed old code that nothing used: four leftover functions and 13 unused styles
 
+---
+
+## v3.62
+*22 November 2026*
+
+### Bag label photo
+- Fixed: tapping the photo box only offered your existing photos, with no way to take a new one. Android's photo picker has no camera option, so one button couldn't do both
+- There are now two buttons: **Take photo** opens the camera, and **Choose photo** opens your photos. Removing a photo brings both back
+- In the Android app, Take photo also depends on the app's own camera handling, which needs an APK rebuild
+
 ## Pending / Roadmap
 - Rebuild the APK once to pick up the new cup icon
 - Opt-in pooled data + trained model (see feasibility notes): backend, consent, deletion, ICO registration
@@ -1328,4 +1338,4 @@ No visible changes — two structural changes behind the scenes.
 
 ---
 
-*Document maintained automatically. Last updated: v3.61*
+*Document maintained automatically. Last updated: v3.62*

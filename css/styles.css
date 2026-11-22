@@ -136,6 +136,8 @@
 
   /* Label image upload */
   .label-upload-btn { width:100%; padding:14px; background:var(--foam); border:1.5px dashed rgba(200,135,58,0.4); border-radius:var(--radius-sm); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; cursor:pointer; transition:all 0.2s; }
+  .label-upload-row { display:flex; gap:8px; }
+  .label-upload-row .label-upload-btn { flex:1; min-width:0; font:inherit; color:inherit; }
   .label-upload-btn:hover { border-color:var(--crema); background:rgba(200,135,58,0.04); }
   .label-upload-btn span { font-family:var(--font-text); font-size:11px; letter-spacing:1px; text-transform:uppercase; color:var(--text-muted); }
   .label-preview { width:100%; border-radius:var(--radius-sm); overflow:hidden; position:relative; margin-top:4px; }

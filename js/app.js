@@ -59,7 +59,7 @@ function closeSettings() {
 
 
 // ==================== VERSION & UPDATES ====================
-const APP_VERSION = '3.61';
+const APP_VERSION = '3.62';
 // The app page is fetched fresh when online, but on a slow connection the saved copy is used instead.
 // version.json is tiny and never cached, so we can tell when a newer version is waiting.
 async function checkForUpdate() {
@@ -190,7 +190,7 @@ new MutationObserver(a11yQueue).observe(document.body, { childList: true, subtre
 // with plain values (text, numbers, true/false/null, this, event, this.value, this.checked, this.src).
 function hidePhotoError(andSave) { document.getElementById('photo-error-banner').style.display = 'none'; if (andSave) save(); }
 function hideCompareSection() { document.getElementById('grinder-compare-section').style.display = 'none'; }
-function pickLabelPhoto() { document.getElementById('c-label-input').click(); }
+function pickLabelPhoto(camera) { document.getElementById(camera ? 'c-label-camera' : 'c-label-input').click(); }
 function pickRestoreFile() { document.getElementById('restore-input').click(); closeSettings(); }
 function fabNewCustomRecipe() {
   closeModal('modal-fab'); showView('recipes');

@@ -273,14 +273,14 @@ function handleLabelPhoto(input) {
   reader.readAsDataURL(file);
 }
 
+// Two buttons: the camera one opens the camera directly (capture), the other opens the photo picker.
+// Android's picker for a plain image input has no camera option, so one button can't do both.
+const LABEL_UPLOAD_HTML = '<div class="label-upload-row"><button type="button" class="label-upload-btn" data-on-click="pickLabelPhoto(true)"><span style="line-height:0"><svg class="ico" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg></span><span>Take photo</span></button><button type="button" class="label-upload-btn" data-on-click="pickLabelPhoto(false)"><span style="line-height:0"><svg class="ico" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg></span><span>Choose photo</span></button></div>';
+function clearLabelInputs() { ['c-label-input', 'c-label-camera'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); }
 function removeLabelPhoto() {
   pendingLabelDataUrl = null;
-  document.getElementById('c-label-input').value = '';
-  document.getElementById('c-label-preview-wrap').innerHTML = `
-    <div class="label-upload-btn" data-on-click="pickLabelPhoto()">
-      <span style="line-height:0"><svg class="ico" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
-      <span>Tap to take photo or upload</span>
-    </div>`;
+  clearLabelInputs();
+  document.getElementById('c-label-preview-wrap').innerHTML = LABEL_UPLOAD_HTML;
 }
 
 // ==================== COFFEE RATING ====================
@@ -617,8 +617,8 @@ function resetCoffeeModal() {
   document.querySelectorAll('.coffee-rating-btn').forEach(b=>b.classList.remove('active'));
   document.getElementById('c-rating-label').textContent='Not rated';
   pendingLabelDataUrl=null;
-  document.getElementById('c-label-input').value='';
-  document.getElementById('c-label-preview-wrap').innerHTML='<div class="label-upload-btn" data-on-click="pickLabelPhoto()"><span style="line-height:0"><svg class="ico" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg></span><span>Tap to take photo or upload</span></div>';
+  clearLabelInputs();
+  document.getElementById('c-label-preview-wrap').innerHTML=LABEL_UPLOAD_HTML;
 }
 
 function openEditCoffee(id) {
