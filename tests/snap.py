@@ -18,7 +18,7 @@ with sync_playwright() as p:
     ok('typing 10.2 keeps 10.2 and moves the slider there', pg.input_value('#r-grind')=='10.2' and abs(float(pg.eval_on_selector('#r-grind-range','e=>e.value'))-10.2)<0.001)
     ok('hint explains the steps', 'steps of 0.1 to 5, then 0.5' in pg.inner_text('#r-grind-hint'), pg.inner_text('#r-grind-hint'))
     pg.evaluate("state.selectedGrinderId='e30'; syncBrewSliders()"); pg.wait_for_timeout(100)
-    ok('other grinders unchanged (Sculptor 078: 6.37 → 6.4)', slide(6.37)=='6.4')
+    ok('Sculptor 078 follows the same rule scaled to its dial (0.1 to 3, then 0.5): 2.37 → 2.4, 6.37 → 6.5', slide(2.37)=='2.4' and slide(6.37)=='6.5', (slide(2.37), slide(6.37)))
     pg.evaluate("closeModal('modal-recipe')"); pg.wait_for_timeout(300)
     # Plan next
     pg.evaluate("openPlanNext('r1')"); pg.wait_for_timeout(400)

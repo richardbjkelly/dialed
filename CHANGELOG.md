@@ -1321,6 +1321,20 @@ No visible changes — two structural changes behind the scenes.
 - There are now two buttons: **Take photo** opens the camera, and **Choose photo** opens your photos. Removing a photo brings both back
 - In the Android app, Take photo also depends on the app's own camera handling, which needs an APK rebuild
 
+---
+
+## v3.63
+*23 November 2026*
+
+### Edit a plan in Up next
+- Each Up next card now has an **Edit** button. It opens the Plan next brew sheet at the plan's grind, temperature and note, and **Save changes** updates the plan where it sits in the queue
+- It still works if the brew the plan came from has since been deleted
+
+### Grind slider snapping on every stepless grinder
+- The Sculptor 078S rule (0.1 up to 5, then 0.5) now applies to every stepless grinder, scaled to its dial: fine steps of about 6µm at the fine end, then about 28µm above roughly 513µm
+- Steps are rounded to numbers that read well on each dial, for example 2 then 10 on a Niche Zero or Eureka Mignon, 1 then 5 on a DF64 or Sculptor 064S, and 0.1 then 0.5 on the Sculptor 078
+- As before, only the slider snaps. Typed values are kept as typed
+
 ## Pending / Roadmap
 - Rebuild the APK once to pick up the new cup icon
 - Opt-in pooled data + trained model (see feasibility notes): backend, consent, deletion, ICO registration
@@ -1338,4 +1352,4 @@ No visible changes — two structural changes behind the scenes.
 
 ---
 
-*Document maintained automatically. Last updated: v3.62*
+*Document maintained automatically. Last updated: v3.63*

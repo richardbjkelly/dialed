@@ -919,7 +919,7 @@ function syncBrewSliders() {
     const v = parseFloat(gi.value);
     gr.value = isNaN(v) ? roundTo((cfg.lo + cfg.hi) / 2, cfg.step) : v;
     gr.classList.toggle('unset', isNaN(v));
-    const sn = selectedGrinder()?.snap;
+    const sn = grinderSnap(selectedGrinder());
     set('r-grind-hint', sn ? `Full grinder range · steps of ${sn.map(([a, b, st], i) => st + (i < sn.length - 1 ? ' to ' + b : '')).join(', then ')}` : `Full grinder range · steps of ${cfg.step}`);
     set('r-grind-lo', String(cfg.lo)); set('r-grind-hi', String(cfg.hi));
   }
@@ -941,10 +941,37 @@ function syncBrewSliders() {
   const tr = document.getElementById('r-temp-range'), ti = document.getElementById('r-temp');
   if (tr && ti) { const t = parseFloat(ti.value), inRange = t >= 80 && t <= 100; tr.value = inRange ? t : 93; tr.classList.toggle('unset', !inRange); }
 }
-// Some grinders' sliders snap more coarsely in part of the range (Sculptor 078S: 0.1 up to 5, then 0.5).
+// Stepless sliders snap finely at the fine end and more coarsely above it. The Sculptor 078S sets the rule:
+// 0.1 up to 5, then 0.5. Other stepless grinders get the same rule in particle size: steps of about 6µm up to
+// about 513µm, then about 28µm, rounded to steps that read well on their own dial (e.g. 2 then 10 on a Niche Zero).
 // Only the slider snaps: a typed value such as 10.2 is kept as it is.
+const SNAP_REF = (() => { const g = GRINDERS.find(x => x.id === 'e29'), per = (g.max - g.min) / (g.clickMax - g.clickMin);
+  return { fine: 0.1 * per, coarse: 0.5 * per, split: g.min + 5 * per }; })();
+function niceDialStep(x) {
+  const opts = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
+  return opts.reduce((best, o) => Math.abs(Math.log(o / x)) < Math.abs(Math.log(best / x)) ? o : best, opts[0]);
+}
+const snapCache = new Map();
+function grinderSnap(g) {
+  if (!g) return null;
+  if (Array.isArray(g.snap)) return g.snap;
+  if (!g.stepless) return null;
+  if (snapCache.has(g.id)) return snapCache.get(g.id);
+  let out = null; const sc = grinderScale(g);
+  if (sc && sc.per > 0) {
+    const f = niceDialStep(SNAP_REF.fine / sc.per);
+    let c = niceDialStep(SNAP_REF.coarse / sc.per);
+    if (c > 5 * f) c = [0.2, 0.5, 1, 2, 5, 10, 20, 50].filter(o => o <= 5 * f).pop();   // never more than 5× the fine step
+    if (c > f) {
+      const split = roundTo(Math.round((sc.s0 + (SNAP_REF.split - sc.um0) / sc.per) / c) * c, f);
+      out = split <= sc.s0 ? [[sc.s0, sc.s1, c]] : split >= sc.s1 ? [[sc.s0, sc.s1, f]] : [[sc.s0, split, f], [split, sc.s1, c]];
+    } else out = [[sc.s0, sc.s1, f]];
+  }
+  snapCache.set(g.id, out); return out;
+}
 function snapGrind(g, v, step) {
-  const band = g && Array.isArray(g.snap) ? g.snap.find(([a, b]) => v >= a && v < b) || (v >= g.snap[g.snap.length - 1][1] ? g.snap[g.snap.length - 1] : null) : null;
+  const sn = grinderSnap(g);
+  const band = sn ? sn.find(([a, b]) => v >= a && v < b) || (v >= sn[sn.length - 1][1] ? sn[sn.length - 1] : null) : null;
   const st = band ? band[2] : step;
   return roundTo(Math.round(v / st) * st, Math.min(st, step || st));
 }
@@ -1665,8 +1692,8 @@ let planDraft = null;
 function numOrNull(v) { const n = parseFloat(v); return (v===''||v===null||v===undefined||isNaN(n)) ? null : n; }
 function grindStep(v) { const s = String(v||''); return s.includes('.') ? (s.split('.')[1].length >= 2 ? 0.05 : 0.1) : 1; }
 function roundTo(v, step) { const d = step < 1 ? String(step).split('.')[1].length : 0; return parseFloat(v.toFixed(d)); }
-function openPlanNext(brewId) {
-  const r = state.recipes.find(x=>x.id===brewId); if (!r) return;
+function openPlanNext(brewId, brewObj) {
+  const r = brewObj || state.recipes.find(x=>x.id===brewId); if (!r) return;
   const coffee = state.coffees.find(x=>x.id===r.coffeeId);
   const grinder = r.grinderId ? GRINDERS.find(g=>g.id===r.grinderId) : null;
   const grind = numOrNull(r.grind), temp = numOrNull(r.temp), gs = planGrindStep(grinder, r.method, r.grind);
@@ -1692,7 +1719,31 @@ function openPlanNext(brewId) {
   if (temp !== null) planDraft.temp = Math.min(100, Math.max(80, temp));
   setPlanDir('grind', r.extraction==='under' ? 'finer' : r.extraction==='over' ? 'coarser' : 'same');
   setPlanDir('temp', 'same');
+  document.getElementById('plan-title').textContent = 'Plan next brew';
+  document.getElementById('plan-save').textContent = 'Add to Up next';
+  document.getElementById('plan-cancel').textContent = 'Not now';
   openModal('modal-plan');
+}
+// Edit a plan in Up next: the same sheet, opened at the plan's values, saved back in its place
+function editPlan(planId) {
+  const p = (state.plannedBrews||[]).find(x=>x.id===planId); if (!p) return;
+  // Plan against the brew it came from; if that brew has since been deleted, rebuild what the plan remembers of it
+  const r = (p.basedOn && state.recipes.find(x=>x.id===p.basedOn)) || {
+    id: p.basedOn || null, coffeeId: p.coffeeId, grinderId: p.grinderId, method: p.method, recipeId: p.recipeId,
+    dose: p.dose, yield: p.yield, water: p.water, grind: p.grindFrom, temp: p.tempFrom, extraction: p.fromExtraction };
+  openPlanNext(null, r);
+  const d = planDraft; if (!d) return;
+  d.editId = p.id;
+  if (d.grindBase !== null && numOrNull(p.grind) !== null) { const rg = planGrindRange(d); d.grind = Math.min(rg.hi, Math.max(rg.lo, numOrNull(p.grind))); }
+  d.grindDir = d.grindBase !== null ? (d.grind < d.grindBase ? 'finer' : d.grind > d.grindBase ? 'coarser' : 'same') : (p.grindDir || 'same');
+  const pt = numOrNull(p.temp);
+  if (pt !== null && (d.tempBase === null || pt !== d.tempBase || p.tempDir !== 'same')) d.temp = Math.min(100, Math.max(80, pt));
+  d.tempDir = d.tempBase === null ? (d.temp != null ? 'set' : 'same') : d.temp > d.tempBase ? 'hotter' : d.temp < d.tempBase ? 'cooler' : 'same';
+  syncPlanChips('grind'); syncPlanChips('temp'); renderPlanValues();
+  document.getElementById('plan-note').value = p.note || '';
+  document.getElementById('plan-title').textContent = 'Edit plan';
+  document.getElementById('plan-save').textContent = 'Save changes';
+  document.getElementById('plan-cancel').textContent = 'Cancel';
 }
 function syncPlanChips(kind) {
   const dir = kind==='grind' ? planDraft.grindDir : planDraft.tempDir;
@@ -1746,6 +1797,19 @@ function savePlan() {
   if (!tapOnce('savePlan')) return;
   const r = d.from;
   if (!state.plannedBrews) state.plannedBrews = [];
+  if (d.editId) {   // editing: change this plan where it sits in the queue
+    const i = state.plannedBrews.findIndex(p => p.id === d.editId);
+    if (i >= 0) {
+      const p = state.plannedBrews[i];
+      state.plannedBrews[i] = { ...p,
+        grind: d.grindBase !== null ? String(d.grind) : p.grind, grindDir: d.grindDir,
+        temp: d.temp != null ? String(d.temp) : p.temp, tempDir: d.tempDir,
+        note: document.getElementById('plan-note').value.trim() };
+    }
+    save(); closeModal('modal-plan'); planDraft = null;
+    showToast('Plan updated'); renderDashboard();
+    return;
+  }
   // One plan per coffee + method: a newer plan replaces the older one in the same place; otherwise it joins the end of the queue
   const oldIdx = state.plannedBrews.findIndex(p => p.coffeeId===r.coffeeId && p.method===r.method);
   state.plannedBrews = state.plannedBrews.filter(p => !(p.coffeeId===r.coffeeId && p.method===r.method));
@@ -1844,6 +1908,7 @@ function renderUpNext() {
       ${p.note ? `<div class="upnext-sub" style="margin:-4px 0 10px"><svg class="ico" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4M8 9h8M8 13h5"/></svg> ${escHtml(p.note)}</div>` : ''}
       <div class="upnext-actions">
         <button class="btn-primary" style="flex:1" data-on-click="brewPlan('${p.id}')">Brew now</button>
+        <button class="btn-secondary" data-on-click="editPlan('${p.id}')" aria-label="Edit plan for ${escHtml(cf.name)}">Edit</button>
         <button class="btn-secondary" data-on-click="dismissPlan('${p.id}')" aria-label="Dismiss">✕</button>
       </div>
     </div>`;
