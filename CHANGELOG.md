@@ -1345,6 +1345,25 @@ No visible changes — two structural changes behind the scenes.
 - The sound plays even on the first tap after opening the app. Before, phones could still have audio locked at that moment, so the first sound was lost
 - Like the other brew sounds, it plays only when **Brew sounds** is on in Settings
 
+---
+
+## v3.65
+*23 November 2026*
+
+### Scoring a brew
+- **How far?** After picking Under or Over, choose **Slightly** or **Very** (optional). Brew cards show it, e.g. "slightly under"
+- **Your call: Sure / Not sure.** A "Not sure" call counts for less in the suggestions, and its brew is marked with "?"
+- **Sourness replaces Acidity** in the taste sliders, with **Bitterness** beside it. Each says what it points to: sourness to under-extraction, bitterness and a dry finish to over. Bright acidity is a good thing, so it didn't help tell under from over. Old brews keep their acidity score, shown on the brew card
+- **Taste check:** once you've picked a result and moved the sourness or bitterness sliders, a line says whether your taste agrees. If it doesn't, for example sour 4 when you picked Good, you can **Change** the result or **Keep** it. The app never changes it by itself
+
+### Sweet spot in Plan next
+- With two or more brews of a coffee with the same method, Plan next shows a **Sweet spot** card. It has the likely range on a strip, your past brews as under, good and over dots, the setting to try, and **Still learning** or **Fairly sure**
+- Once a coffee has brews on both sides (one under, one over), Plan next aims between them. It aims nearer the one that was only "slightly" off and never repeats a setting that was off. The aim can be finer than the slider's own steps (e.g. 9.3 on the Sculptor 078S)
+- **Slightly** halves the usual Finer/Coarser step and **Very** doubles it
+- Hotter water counts as a slightly finer grind (about 15µm per °C), so brews at different temperatures still help
+- If the last brew was good, it suggests repeating it. If your other brews point elsewhere, it says so
+- Behind it is a small probability model of where each coffee's sweet spot is, run on the phone. Its settings were tuned on a real 80-brew history
+
 ## Pending / Roadmap
 - Rebuild the APK once to pick up the new cup icon
 - Opt-in pooled data + trained model (see feasibility notes): backend, consent, deletion, ICO registration
@@ -1362,4 +1381,4 @@ No visible changes — two structural changes behind the scenes.
 
 ---
 
-*Document maintained automatically. Last updated: v3.64*
+*Document maintained automatically. Last updated: v3.65*

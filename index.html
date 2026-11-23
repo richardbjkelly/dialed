@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="dialed">
 <meta name="theme-color" content="#123C27">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.frankfurter.dev https://api.frankfurter.app; object-src 'none'; base-uri 'self'; form-action 'none'">
-<link rel="stylesheet" href="css/styles.css?v=3.64">
+<link rel="stylesheet" href="css/styles.css?v=3.65">
 </head>
 <body>
 
@@ -411,6 +411,8 @@
         <div class="extraction-btn good" data-on-click="selectExtraction('good')">✓ Good</div>
         <div class="extraction-btn over" data-on-click="selectExtraction('over')">Over</div>
       </div>
+      <div class="xg-row" id="r-ext-grade" hidden><span class="xg-lbl">How far?</span><button type="button" class="xg-chip" data-g="slight" data-on-click="selectExtGrade('slight')">Slightly</button><button type="button" class="xg-chip" data-g="very" data-on-click="selectExtGrade('very')">Very</button></div>
+      <div class="xg-row" id="r-ext-conf" hidden><span class="xg-lbl">Your call</span><button type="button" class="xg-chip" data-c="sure" data-on-click="setExtSure(true)">Sure</button><button type="button" class="xg-chip" data-c="unsure" data-on-click="setExtSure(false)">Not sure</button></div>
       <input type="hidden" id="r-extraction" value="">
     </div>
     <div class="form-group">
@@ -425,12 +427,13 @@
       <input type="hidden" id="r-rating" value="0">
     </div>
     <div class="form-group">
-      <div class="taste-head"><label class="form-label" style="margin:0">Taste profile <span style="text-transform:none;letter-spacing:0;opacity:.7">(optional, 0–5)</span></label>
+      <div class="taste-head"><label class="form-label" style="margin:0">Taste <span style="text-transform:none;letter-spacing:0;opacity:.7">(optional, 0–5)</span></label>
         <button type="button" class="taste-clear-all" id="taste-clear-all" data-on-click="resetTaste()" hidden>Clear all</button></div>
       <div class="taste-row"><label for="taste-sweetness">Sweetness</label><input type="range" min="0" max="5" step="1" value="0" id="taste-sweetness" class="unset" data-on-input="onTasteInput('sweetness')"><button type="button" class="tv" id="taste-sweetness-val" data-on-click="setTasteSlider('sweetness', null)" aria-label="Clear sweetness" disabled>–</button></div>
-      <div class="taste-row"><label for="taste-acidity">Acidity</label><input type="range" min="0" max="5" step="1" value="0" id="taste-acidity" class="unset" data-on-input="onTasteInput('acidity')"><button type="button" class="tv" id="taste-acidity-val" data-on-click="setTasteSlider('acidity', null)" aria-label="Clear acidity" disabled>–</button></div>
+      <div class="taste-row"><label for="taste-sourness">Sourness<span class="tsub">sharp, thin, salty: a sign of under</span></label><input type="range" min="0" max="5" step="1" value="0" id="taste-sourness" class="unset" data-on-input="onTasteInput('sourness')"><button type="button" class="tv" id="taste-sourness-val" data-on-click="setTasteSlider('sourness', null)" aria-label="Clear sourness" disabled>–</button></div>
+      <div class="taste-row"><label for="taste-bitterness">Bitterness<span class="tsub">bitter, dry finish: a sign of over</span></label><input type="range" min="0" max="5" step="1" value="0" id="taste-bitterness" class="unset" data-on-input="onTasteInput('bitterness')"><button type="button" class="tv" id="taste-bitterness-val" data-on-click="setTasteSlider('bitterness', null)" aria-label="Clear bitterness" disabled>–</button></div>
       <div class="taste-row"><label for="taste-body">Body</label><input type="range" min="0" max="5" step="1" value="0" id="taste-body" class="unset" data-on-input="onTasteInput('body')"><button type="button" class="tv" id="taste-body-val" data-on-click="setTasteSlider('body', null)" aria-label="Clear body" disabled>–</button></div>
-      <div class="taste-row"><label for="taste-bitterness">Bitterness</label><input type="range" min="0" max="5" step="1" value="0" id="taste-bitterness" class="unset" data-on-input="onTasteInput('bitterness')"><button type="button" class="tv" id="taste-bitterness-val" data-on-click="setTasteSlider('bitterness', null)" aria-label="Clear bitterness" disabled>–</button></div>
+      <div id="r-taste-check" class="xg-hint" hidden></div>
     </div>
     <div class="form-group"><label class="form-label">Tasting Notes & Adjustments</label><textarea class="form-textarea" id="r-notes" placeholder="e.g. Sour with grassy finish — grind finer next time."></textarea></div>
     <label class="finish-tick" id="r-finish-row"><input type="checkbox" id="r-finish-bag"> <span>Last brew from this bag — finish it after saving</span></label>
@@ -1014,12 +1017,12 @@
     <span class="nav-tab-icon"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="8" cy="6" r="2" fill="var(--espresso)" stroke="currentColor" class="nav-fill"/><circle cx="16" cy="12" r="2" fill="var(--espresso)" stroke="currentColor" class="nav-fill"/><circle cx="10" cy="18" r="2" fill="var(--espresso)" class="nav-fill" stroke="currentColor"/></svg></span>Settings
   </button>
 </nav>
-<script src="js/data.js?v=3.64"></script>
-<script src="js/core.js?v=3.64"></script>
-<script src="js/coffee.js?v=3.64"></script>
-<script src="js/views.js?v=3.64"></script>
-<script src="js/tools.js?v=3.64"></script>
-<script src="js/water.js?v=3.64"></script>
-<script src="js/app.js?v=3.64"></script>
+<script src="js/data.js?v=3.65"></script>
+<script src="js/core.js?v=3.65"></script>
+<script src="js/coffee.js?v=3.65"></script>
+<script src="js/views.js?v=3.65"></script>
+<script src="js/tools.js?v=3.65"></script>
+<script src="js/water.js?v=3.65"></script>
+<script src="js/app.js?v=3.65"></script>
 </body>
 </html>

@@ -317,18 +317,18 @@ function brewSpecHtml(r, ratio, cupCost, yieldUnit, yieldLabel) {
   if (cupCost != null) parts.push(`<span class="u">£</span>${cupCost.toFixed(2)}`);
   return parts.length ? `<div class="brew-spec">${parts.map((p, i) => `<span class="sp">${i ? '<span class="sep">|</span>' : ''}${p}</span>`).join('')}</div>` : '';
 }
-const TASTE_SHORT = { sweetness:'Sweet', acidity:'Acid', body:'Body', bitterness:'Bitter' };
+const TASTE_SHORT = { sweetness:'Sweet', sourness:'Sour', acidity:'Acid', body:'Body', bitterness:'Bitter' };
 function brewTasteHtml(t) {
   if (!t) return '';
-  const cells = TASTE_KEYS.filter(([k]) => t[k] !== undefined && t[k] !== null)
+  const cells = TASTE_SHOW.filter(([k]) => t[k] !== undefined && t[k] !== null)
     .map(([k, l]) => `<span class="ts-cell" title="${l} ${t[k]} of 5"><b>${t[k]}</b>${TASTE_SHORT[k]}</span>`);
-  return cells.length ? `<span class="taste-seg" aria-label="Taste: ${TASTE_KEYS.filter(([k]) => t[k] != null).map(([k,l]) => l + ' ' + t[k]).join(', ')}">${cells.join('')}</span>` : '';
+  return cells.length ? `<span class="taste-seg" aria-label="Taste: ${TASTE_SHOW.filter(([k]) => t[k] != null).map(([k,l]) => l + ' ' + t[k]).join(', ')}">${cells.join('')}</span>` : '';
 }
 function recipeCard(r, showDel=false) {
   const coffee = state.coffees.find(c=>c.id===r.coffeeId);
   const grinder = r.grinderId ? GRINDERS.find(g=>g.id===r.grinderId) : null;
   const date = fmtDate(r.createdAt);
-  const exTag = r.extraction ? `<span class="extraction-tag tag-${r.extraction}">${r.extraction==='good'?'✓ Good':r.extraction}</span>` : '';
+  const exTag = r.extraction ? `<span class="extraction-tag tag-${r.extraction}">${extLabel(r)}</span>` : '';
   
   const isEsp = isEspressoMethod(r.method||'Espresso');
   const ratio = ratioStr(r); const dayOff = daysOffRoast(r, coffee); const cupCost = costPerCup(r, coffee);

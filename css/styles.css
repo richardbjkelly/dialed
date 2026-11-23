@@ -1116,3 +1116,49 @@
 .bb-dot { width:28px; height:44px; margin:-10px 0 -10px; border:none; background:none; padding:0; cursor:pointer; display:flex; align-items:center; justify-content:center; }
 .bb-dot::after { content:''; width:7px; height:7px; border-radius:50%; background:var(--text-muted); opacity:.4; transition:opacity .2s, transform .2s; }
 .bb-dot.on::after { opacity:1; transform:scale(1.15); background:var(--crema); }
+
+  /* ---- Graded extraction, confidence and taste check (v3.65) ---- */
+  .xg-row { display:flex; gap:6px; margin-top:8px; align-items:center; }
+  .xg-row[hidden] { display:none; }
+  .xg-lbl { font-size:11px; color:var(--text-muted); min-width:62px; }
+  .xg-chip { flex:1; min-height:40px; padding:8px 4px; border:1.5px solid var(--border); border-radius:var(--radius-sm); background:var(--card); color:var(--text); font-family:var(--font-text); font-size:12px; text-align:center; letter-spacing:.3px; cursor:pointer; }
+  .xg-chip.on { background:var(--espresso); border-color:var(--espresso); color:#FAFAF7; }
+  #r-ext-grade.under .xg-chip.on { background:#4a7ad0; border-color:#4a7ad0; }
+  #r-ext-grade.over .xg-chip.on { background:var(--red); border-color:var(--red); }
+  body.dark-mode .xg-chip { background:var(--dm-input); border-color:var(--dm-border); color:var(--dm-text-muted); }
+  body.dark-mode .xg-chip.on { background:var(--crema); border-color:var(--crema); color:#fff; }
+  body.dark-mode #r-ext-grade.under .xg-chip.on { background:#4F7FD6; border-color:#4F7FD6; }
+  body.dark-mode #r-ext-grade.over .xg-chip.on { background:#C0503C; border-color:#C0503C; }
+  .xg-hint { margin-top:10px; font-size:12px; line-height:1.45; padding:9px 11px; border-radius:6px; background:rgba(82,121,111,.1); border-left:3px solid var(--crema); color:var(--text); }
+  .xg-hint[hidden] { display:none; }
+  .xg-hint.warn { background:rgba(201,138,43,.12); border-left-color:#c98a2b; }
+  .xg-hint b { font-weight:600; }
+  .xg-acts { display:flex; gap:8px; margin-top:8px; }
+  .xg-act { flex:1; min-height:36px; padding:6px 8px; border:1.5px solid var(--border); border-radius:var(--radius-sm); background:var(--card); color:var(--text); font-family:var(--font-text); font-size:12px; cursor:pointer; }
+  .xg-act.main { background:var(--espresso); border-color:var(--espresso); color:#FAFAF7; }
+  body.dark-mode .xg-act { background:var(--dm-input); border-color:var(--dm-border); color:var(--dm-text); }
+  body.dark-mode .xg-act.main { background:var(--crema); border-color:var(--crema); color:#fff; }
+  .tsub { display:block; font-size:10px; line-height:1.3; color:var(--text-muted); letter-spacing:0; text-transform:none; margin-top:1px; }
+
+  /* ---- Sweet spot card in Plan next ---- */
+  .ss-card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px 14px; margin-bottom:16px; }
+  .ss-top { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+  .ss-title { font-size:11px; letter-spacing:1px; text-transform:uppercase; opacity:.75; }
+  .ss-conf { flex-shrink:0; font-size:11px; padding:2px 8px; border-radius:10px; font-weight:600; white-space:nowrap; }
+  .ss-conf.sure { background:rgba(61,148,104,.15); color:#2f7d55; }
+  .ss-conf.learning { background:rgba(201,138,43,.15); color:#9a6a1c; }
+  body.dark-mode .ss-conf.sure { color:#6cc497; }
+  body.dark-mode .ss-conf.learning { color:#e0aa55; }
+  .ss-big { font-size:22px; font-weight:600; margin:6px 0 2px; }
+  .ss-big span { font-size:12px; font-weight:400; color:var(--text-muted); }
+  .ss-bar { position:relative; height:34px; margin:12px 6px 4px; }
+  .ss-line { position:absolute; left:0; right:0; top:16px; height:2px; background:var(--border); }
+  .ss-zone { position:absolute; top:9px; height:16px; border-radius:8px; background:rgba(61,148,104,.22); min-width:10px; }
+  .ss-dot { position:absolute; top:11px; width:12px; height:12px; margin-left:-6px; border-radius:50%; border:2px solid var(--card); }
+  .ss-dot.u { background:#4a7ad0; } .ss-dot.g { background:#3D9468; } .ss-dot.o { background:#C0503C; }
+  .ss-dot.unsure { opacity:.5; }
+  .ss-pin { position:absolute; top:0; width:2px; height:34px; margin-left:-1px; background:var(--text); }
+  .ss-ends { display:flex; justify-content:space-between; font-size:10px; color:var(--text-muted); }
+  .ss-key { display:flex; gap:12px; font-size:10px; color:var(--text-muted); margin-top:8px; flex-wrap:wrap; }
+  .ss-key i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:4px; }
+  .ss-why { font-size:12px; line-height:1.5; margin-top:8px; color:var(--text); }

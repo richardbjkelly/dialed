@@ -50,7 +50,7 @@ function applySettings() {
 }
 
 // ==================== BACKUP / RESTORE ====================
-const TRANSIENT_KEYS = ['currentView', 'selectedExtraction', 'selectedRating', 'selectedCoffeeId'];
+const TRANSIENT_KEYS = ['currentView', 'selectedExtraction', 'selectedExtGrade', 'selectedExtUnsure', 'selectedRating', 'selectedCoffeeId'];
 function downloadText(text, name, type) {
   const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
@@ -352,12 +352,13 @@ function fillBrewModal(r, opts={}) {
   ['r-time','r-time-mins','r-time-secs'].forEach(i => { const el=document.getElementById(i); if (el) el.value=''; });
   if (opts.keepResult) {
     setTimeFields(r.time);
-    if (r.extraction) selectExtraction(r.extraction);
-    else { state.selectedExtraction=''; document.querySelectorAll('.extraction-btn').forEach(b=>b.classList.remove('selected')); }
+    selectExtraction(r.extraction || '');
+    state.selectedExtGrade = r.extGrade || ''; state.selectedExtUnsure = !!r.extUnsure;
     setRating(r.rating || 0);
     TASTE_KEYS.forEach(([k]) => setTasteSlider(k, r.taste && r.taste[k] !== undefined ? r.taste[k] : null));
+    syncExtRows();
   } else {
-    state.selectedExtraction=''; document.querySelectorAll('.extraction-btn').forEach(b=>b.classList.remove('selected'));
+    selectExtraction('');
     setRating(0);
   }
   updateBrewLive(); updateGrindMicrons(); renderBrewHistory();
@@ -655,7 +656,7 @@ function brewHistCol(r, label, cls) {
   const g = r.grinderId ? GRINDERS.find(x => x.id === r.grinderId) : null;
   const isEsp = isEspressoMethod(r.method || 'Espresso');
   const d = fmtDate(r.createdAt, { day:'numeric', month:'short' });
-  const tag = r.extraction ? `<span class="extraction-tag tag-${r.extraction}">${r.extraction === 'good' ? '✓ Good' : r.extraction}</span>` : '';
+  const tag = r.extraction ? `<span class="extraction-tag tag-${r.extraction}">${extLabel(r)}</span>` : '';
   const line2 = [r.dose ? `${escHtml(r.dose)}<span class="u">g</span>` : '', r.yield ? `${escHtml(r.yield)}<span class="u">${isEsp ? 'g' : 'ml'}</span>` : ''].filter(Boolean).join(' → ');
   const line3 = [r.temp ? `${escHtml(r.temp)}<span class="u">°C</span>` : '', r.time ? formatBrewTime(r.time, r.method) : ''].filter(Boolean).join(' · ');
   return `<div class="bh-col ${cls}">
@@ -772,7 +773,48 @@ function updateBrewLive() {
 }
 
 // ---- Tasting sliders ----
-const TASTE_KEYS = [['sweetness', 'Sweetness'], ['acidity', 'Acidity'], ['body', 'Body'], ['bitterness', 'Bitterness']];
+// Sliders in the brew sheet. Acidity was replaced by Sourness in v3.65: bright acidity is good, sourness is the fault
+// that points to under-extraction. Old brews keep their acidity score; it is shown on the brew but not used to judge extraction.
+const TASTE_KEYS = [['sweetness', 'Sweetness'], ['sourness', 'Sourness'], ['bitterness', 'Bitterness'], ['body', 'Body']];
+const TASTE_SHOW = [['sweetness', 'Sweetness'], ['sourness', 'Sourness'], ['acidity', 'Acidity'], ['bitterness', 'Bitterness'], ['body', 'Body']];
+let tasteCheckKept = false;
+// What the taste scores point to: sour without bitterness → under, bitter without sourness → over, neither → balanced
+function tasteLean(t) {
+  if (!t || (t.sourness == null && t.bitterness == null)) return null;
+  const s = t.sourness || 0, b = t.bitterness || 0;
+  if (s >= 3 && s - b >= 2) return { dir: 'under', grade: (s >= 5 || s - b >= 4) ? 'very' : 'slight', s, b };
+  if (b >= 3 && b - s >= 2) return { dir: 'over', grade: (b >= 5 || b - s >= 4) ? 'very' : 'slight', s, b };
+  if (s <= 1 && b <= 1) return { dir: 'good', s, b };
+  return null;   // mixed: no clear lean
+}
+const extWords = (dir, grade) => dir === 'good' ? 'balanced' : (grade === 'very' ? 'very ' : grade === 'slight' ? 'slightly ' : '') + dir;
+function renderTasteCheck() {
+  const el = document.getElementById('r-taste-check'); if (!el) return;
+  const lean = tasteLean(readTaste()), ex = state.selectedExtraction;
+  if (!lean || !ex) { el.hidden = true; return; }
+  const scores = `sour ${lean.s}, bitter ${lean.b}`;
+  if (lean.dir === ex) {
+    el.className = 'xg-hint'; el.hidden = false;
+    el.innerHTML = `Taste agrees: <b>${scores}</b> points to ${ex === 'good' ? 'a balanced cup' : extWords(lean.dir, lean.grade)}.`;
+    return;
+  }
+  if (tasteCheckKept) { el.hidden = true; return; }
+  const name = { under: 'Under', good: 'Good', over: 'Over' };
+  el.className = 'xg-hint warn'; el.hidden = false;
+  el.innerHTML = `Your taste scores point to <b>${lean.dir === 'good' ? 'a balanced cup' : extWords(lean.dir, lean.grade)}</b> (${scores}), but you picked ${name[ex]}.`
+    + `<div class="xg-acts"><button type="button" class="xg-act main" data-on-click="applyTasteLean()">Change to ${name[lean.dir]}</button><button type="button" class="xg-act" data-on-click="keepExtraction()">Keep ${name[ex]}</button></div>`;
+}
+function applyTasteLean() {
+  const lean = tasteLean(readTaste()); if (!lean) return;
+  selectExtraction(lean.dir);
+  if (lean.grade) { state.selectedExtGrade = lean.grade; syncExtRows(); }
+}
+function keepExtraction() { tasteCheckKept = true; renderTasteCheck(); }
+// Extraction result as words: "slightly under", "very over", "✓ Good"; a "?" when you weren't sure
+function extLabel(r) {
+  if (!r || !r.extraction) return '';
+  return (r.extraction === 'good' ? '✓ Good' : extWords(r.extraction, r.extGrade)) + (r.extUnsure ? ' ?' : '');
+}
 function setTasteSlider(key, val) {
   const inp = document.getElementById('taste-' + key), out = document.getElementById('taste-' + key + '-val');
   if (!inp) return;
@@ -780,6 +822,7 @@ function setTasteSlider(key, val) {
   else { inp.value = val; inp.dataset.set = '1'; out.innerHTML = `${val}<span class="tv-x" aria-hidden="true">×</span>`; out.disabled = false; out.classList.add('set'); inp.classList.remove('unset'); }
   const any = TASTE_KEYS.some(([k]) => document.getElementById('taste-' + k)?.dataset.set);
   const all = document.getElementById('taste-clear-all'); if (all) all.hidden = !any;
+  tasteCheckKept = false; renderTasteCheck();
 }
 function onTasteInput(key) { const inp = document.getElementById('taste-' + key); setTasteSlider(key, parseInt(inp.value)); }
 function resetTaste() { TASTE_KEYS.forEach(([k]) => setTasteSlider(k, null)); }
@@ -1697,6 +1740,117 @@ let planDraft = null;
 function numOrNull(v) { const n = parseFloat(v); return (v===''||v===null||v===undefined||isNaN(n)) ? null : n; }
 function grindStep(v) { const s = String(v||''); return s.includes('.') ? (s.split('.')[1].length >= 2 ? 0.05 : 0.1) : 1; }
 function roundTo(v, step) { const d = step < 1 ? String(step).split('.')[1].length : 0; return parseFloat(v.toFixed(d)); }
+// ==================== SWEET SPOT ====================
+// Where this coffee's sweet spot probably is, for one method, from every brew of it with a result.
+// Each result is an uncertain clue about the sweet spot's position: under means the grind was coarser than it,
+// over means finer, good means close. "Slightly" and "very" say how far, "Not sure" makes a clue count half.
+// Hotter water extracts more, so 1°C counts as about 15µm finer (fitted to real brews; a rough figure).
+// Runs on the phone; tested against a real brew history in v3.65.
+const SS = { K: 15, W: 50, SIG: 40, PRIOR_SD: 150, VERY: 3 };   // best fit on a real 80-brew history
+function ssPhi(z) {   // standard normal CDF
+  const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return z > 0 ? 1 - p : p;
+}
+function brewUm(r) {
+  if (numOrNull(r.grindUm) !== null) return +r.grindUm;
+  const g = r.grinderId ? GRINDERS.find(x => x.id === r.grinderId) : null;
+  return g ? settingToMicrons(g, r.grind) : null;
+}
+function ssLik(label, grade, d) {   // d = how much coarser than the sweet spot (µm, temperature-adjusted)
+  const { W, SIG, VERY } = SS;
+  const pu = ssPhi((d - W) / SIG), po = ssPhi((-d - W) / SIG);
+  if (label === 'good') return Math.max(1e-6, 1 - pu - po);
+  if (label === 'under') return Math.max(1e-6, grade === 'slight' ? pu - ssPhi((d - VERY * W) / SIG) : grade === 'very' ? ssPhi((d - VERY * W) / SIG) : pu);
+  return Math.max(1e-6, grade === 'slight' ? po - ssPhi((-d - VERY * W) / SIG) : grade === 'very' ? ssPhi((-d - VERY * W) / SIG) : po);
+}
+// tRef: the temperature the answer is given for (the last brew's). Returns null with fewer than 2 brews with a result.
+function sweetSpot(coffeeId, method, tRef) {
+  const all = brewsFor(coffeeId).filter(r => r.method === method && r.extraction);
+  const pts = all.map(r => { const um = brewUm(r); if (um === null) return null;
+    const t = numOrNull(r.temp), x = um - (t !== null && tRef !== null ? SS.K * (t - tRef) : 0);
+    return { r, um, x, ex: r.extraction, grade: r.extGrade, w: r.extUnsure ? 0.5 : 1 }; }).filter(Boolean);
+  if (pts.length < 2) return null;
+  // Starting guess: this method's good brews of other coffees, else the general rule for this coffee
+  const others = state.recipes.filter(r => r.method === method && r.coffeeId !== coffeeId && r.extraction === 'good').map(brewUm).filter(v => v !== null);
+  const cf = state.coffees.find(c => c.id === coffeeId);
+  const mu0 = others.length ? others.reduce((a, b) => a + b, 0) / others.length : ruleSuggestion(cf, method).um;
+  const xs = pts.map(p => p.x), lo = Math.min(mu0, ...xs) - 300, hi = Math.max(mu0, ...xs) + 300;
+  const grid = [], lp = [];
+  for (let s = lo; s <= hi; s += 2) {
+    let l = -0.5 * ((s - mu0) / SS.PRIOR_SD) ** 2;
+    for (const p of pts) l += p.w * Math.log(ssLik(p.ex, p.grade, p.x - s));
+    grid.push(s); lp.push(l);
+  }
+  const mx = Math.max(...lp), w = lp.map(v => Math.exp(v - mx)), tot = w.reduce((a, b) => a + b, 0);
+  let mean = 0; grid.forEach((s, i) => mean += s * w[i] / tot);
+  const q = f => { let c = 0; for (let i = 0; i < grid.length; i++) { c += w[i] / tot; if (c >= f) return grid[i]; } return grid[grid.length - 1]; };
+  const unders = pts.filter(p => p.ex === 'under'), overs = pts.filter(p => p.ex === 'over'), goods = pts.filter(p => p.ex === 'good');
+  const finestUnder = unders.length ? unders.reduce((a, b) => b.x < a.x ? b : a) : null;
+  const coarsestOver = overs.length ? overs.reduce((a, b) => b.x > a.x ? b : a) : null;
+  const bracket = !!(finestUnder && coarsestOver && finestUnder.x > coarsestOver.x);
+  const overlap = !!(finestUnder && coarsestOver && finestUnder.x <= coarsestOver.x);
+  // Between a brew that was under and one that was over: aim between them, nearer the one that was only "slightly" off
+  let aim = null;
+  if (bracket) {
+    const wt = p => (p.grade === 'slight' ? 2 : p.grade === 'very' ? 0.5 : 1);
+    aim = coarsestOver.x + (finestUnder.x - coarsestOver.x) * wt(finestUnder) / (wt(finestUnder) + wt(coarsestOver));
+  }
+  const sure = (bracket && finestUnder.w === 1 && coarsestOver.w === 1 && finestUnder.x - coarsestOver.x <= 2.5 * nudgeMicrons(method))   // a "Not sure" call can't make it sure || (goods.length >= 2 && Math.max(...goods.map(p => p.x)) - Math.min(...goods.map(p => p.x)) <= 2 * nudgeMicrons(method));
+  return { pts, mean, aim, lo50: bracket ? coarsestOver.x : q(0.25), hi50: bracket ? finestUnder.x : q(0.75), bracket, overlap, finestUnder, coarsestOver, goods, sure, mixedTemps: new Set(pts.map(p => numOrNull(p.r.temp))).size > 1 };
+}
+// Setting on grinder g for a µm figure, unrounded (for drawing) or snapped to the slider's steps
+function umToSettingRaw(g, um) { const sc = grinderScale(g); return sc ? sc.s0 + (um - sc.um0) / sc.per : null; }
+function sweetSpotHtml(ss, g, tryVal, tRef, cfName, method, last) {
+  const set = um => umToSettingRaw(g, um);
+  const vals = [...ss.pts.map(p => set(p.x)), set(ss.lo50), set(ss.hi50), tryVal];
+  const sc = grinderScale(g), span = Math.max(...vals) - Math.min(...vals);
+  const pad = Math.max(span * 0.25, sc ? 60 / sc.per : 1);
+  let a = Math.min(...vals) - pad, b = Math.max(...vals) + pad;
+  if (sc) { a = Math.max(sc.s0, a); b = Math.min(sc.s1, b); }
+  const pos = v => (Math.max(0, Math.min(1, (v - a) / (b - a))) * 100).toFixed(1) + '%';
+  const fmt = v => String(roundTo(v, planGrindStep(g, method, String(v)) || 0.1));
+  const zl = set(ss.lo50), zh = set(ss.hi50);
+  // Stack dots that land on the same spot
+  const seen = {};
+  const dots = ss.pts.map(p => { const v = set(p.x), k = Math.round(v * 20); const n = seen[k] = (seen[k] || 0) + 1;
+    return `<div class="ss-dot ${p.ex[0]}${p.r.extUnsure ? ' unsure' : ''}" style="left:${pos(v)};top:${11 - (n - 1) * 9}px" title="${escHtml(p.r.grind || '')} ${extLabel(p.r)}"></div>`; }).join('');
+  const lowSet = fmt(Math.min(zl, zh)), highSet = fmt(Math.max(zl, zh));
+  const range = lowSet === highSet ? `around ${lowSet}` : `likely between ${lowSet} and ${highSet}`;
+  const t = tRef !== null ? ` at ${tRef}°C` : '';
+  let why;
+  const lastGood = last && last.extraction === 'good';
+  const gU = ss.finestUnder && escHtml(ss.finestUnder.r.grind), gO = ss.coarsestOver && escHtml(ss.coarsestOver.r.grind);
+  if (lastGood) {
+    const est = (+lowSet <= tryVal && tryVal <= +highSet) ? '' : ` Your other brews suggest the sweet spot may be a little ${tryVal < +lowSet ? 'coarser' : 'finer'}, ${range.replace('likely ', '')}.`;
+    why = `Your last brew was good at <b>${tryVal}</b>${last.rating > 0 ? ` (rated ${last.rating})` : ''}. Repeat it to confirm.` + est;
+  } else if (ss.bracket) {
+    const U = ss.finestUnder, O = ss.coarsestOver, sameG = U.r.grinderId === g?.id && O.r.grinderId === g?.id && !ss.mixedTemps;
+    const wU = U.grade === 'slight' ? 2 : U.grade === 'very' ? 0.5 : 1, wO = O.grade === 'slight' ? 2 : O.grade === 'very' ? 0.5 : 1;
+    const mid = (+U.r.grind + +O.r.grind) / 2;
+    const nearer = wU > wO ? `, nearer ${gU}` : wO > wU ? `, nearer ${gO}` : '';
+    why = `${gU} was ${extLabel(U.r).replace(' ?', '')} and ${gO} was ${extLabel(O.r).replace(' ?', '')}, so the sweet spot is between them${nearer}.`
+      + (!nearer && sameG && isFinite(mid) && Math.abs(mid - tryVal) > 1e-6 ? ` Halfway is ${roundTo(mid, 0.01)}, so try <b>${tryVal}</b>.` : ` Try <b>${tryVal}</b>.`);
+  } else if (ss.overlap) {
+    why = `Your results overlap (under at ${gU}, over at ${gO}), so it isn't clear yet. Try <b>${tryVal}</b> and see. Changing one thing at a time helps.`;
+  } else if (ss.finestUnder && !ss.goods.length) {
+    why = `Every brew so far has been under; the finest was ${gU}. Go finer: try <b>${tryVal}</b>.`;
+  } else if (ss.coarsestOver && !ss.goods.length) {
+    why = `Every brew so far has been over; the coarsest was ${gO}. Go coarser: try <b>${tryVal}</b>.`;
+  } else {
+    const gs = ss.goods.map(p => +p.r.grind).filter(isFinite);
+    why = gs.length ? `Your good brews were at ${[...new Set(gs)].sort((x, y) => x - y).join(', ')}. Try <b>${tryVal}</b>.` : `Try <b>${tryVal}</b>.`;
+  }
+  if (ss.mixedTemps) why += ` Brews at other temperatures are allowed for (1°C ≈ 15µm).`;
+  return `<div class="ss-card" id="plan-sweetspot">
+    <div class="ss-top"><span class="ss-title">Sweet spot · ${escHtml(cfName)}, ${escHtml(method)}</span><span class="ss-conf ${ss.sure ? 'sure' : 'learning'}">${ss.sure ? 'Fairly sure' : 'Still learning'}</span></div>
+    <div class="ss-big">${tryVal} <span>${lastGood ? 'repeat · estimate ' + range.replace('likely ', '') : range}${t}</span></div>
+    <div class="ss-bar" aria-hidden="true"><div class="ss-line"></div><div class="ss-zone" style="left:${pos(Math.min(zl, zh))};width:calc(${pos(Math.max(zl, zh))} - ${pos(Math.min(zl, zh))})"></div>${dots}<div class="ss-pin" style="left:${pos(tryVal)}"></div></div>
+    <div class="ss-ends"><span>${fmt(a)} · finer</span><span>coarser · ${fmt(b)}</span></div>
+    <div class="ss-key"><span><i style="background:#4a7ad0"></i>under</span><span><i style="background:#3D9468"></i>good</span><span><i style="background:#C0503C"></i>over</span><span><i style="background:rgba(61,148,104,.4)"></i>likely sweet spot</span></div>
+    <div class="ss-why">${why}</div></div>`;
+}
+
 function openPlanNext(brewId, brewObj) {
   const r = brewObj || state.recipes.find(x=>x.id===brewId); if (!r) return;
   const coffee = state.coffees.find(x=>x.id===r.coffeeId);
@@ -1704,7 +1858,7 @@ function openPlanNext(brewId, brewObj) {
   const grind = numOrNull(r.grind), temp = numOrNull(r.temp), gs = planGrindStep(grinder, r.method, r.grind);
   planDraft = { from:r, grindBase:grind, tempBase:temp, grindStepSize:gs, grindNudge:planGrindNudge(grinder, r.method, r.grind), grind, temp, grindDir:'same', tempDir:'same' };
   document.getElementById('plan-subtitle').textContent = (coffee?coffee.name:'Coffee') + ' · ' + (r.method||'');
-  const res = r.extraction ? `<span class="extraction-tag tag-${r.extraction}">${r.extraction==='good'?'✓ Good':r.extraction}</span>` : 'no result logged';
+  const res = r.extraction ? `<span class="extraction-tag tag-${r.extraction}">${extLabel(r)}</span>` : 'no result logged';
   document.getElementById('plan-last').innerHTML = `Last brew: grind <strong>${r.grind||'—'}</strong>${grinder?' ('+grinder.model+')':''} · <strong>${r.temp?r.temp+'°C':'—'}</strong> · <strong>${formatBrewTime(r.time,r.method)}</strong> · ${res}`;
   const tips = {
     under: "Under-extracted (sour, thin, finished fast): grind finer first. If you're already fine, raise the temperature by 1–2°C.",
@@ -1722,8 +1876,29 @@ function openPlanNext(brewId, brewObj) {
   const tr = document.getElementById('plan-temp-range'); tr.disabled = false;
   document.getElementById('plan-temp-block').style.display = r.method === 'Cold Brew' ? 'none' : '';
   if (temp !== null) planDraft.temp = Math.min(100, Math.max(80, temp));
+  // A graded result sizes the step: "slightly" half a step, "very" twice
+  planDraft.grindNudge = planDraft.grindNudge && r.extGrade === 'slight' ? roundTo(Math.max(gs, Math.round(planDraft.grindNudge / 2 / gs) * gs), gs)
+    : planDraft.grindNudge && r.extGrade === 'very' ? roundTo(planDraft.grindNudge * 2, gs) : planDraft.grindNudge;
   setPlanDir('grind', r.extraction==='under' ? 'finer' : r.extraction==='over' ? 'coarser' : 'same');
   setPlanDir('temp', 'same');
+  // Sweet spot: with brews either side of it, start the slider there instead
+  const ssEl = document.getElementById('plan-sweetspot'); if (ssEl) ssEl.remove();
+  document.getElementById('plan-tip').hidden = false;
+  if (grind !== null && grinder && grinderScale(grinder)) {
+    const ss = sweetSpot(r.coffeeId, r.method, temp);
+    if (ss) {
+      if (ss.bracket && r.extraction !== 'good') {
+        const rg = planGrindRange(planDraft), lo = umToSettingRaw(grinder, ss.coarsestOver.x), hi = umToSettingRaw(grinder, ss.finestUnder.x);
+        let v = roundTo(Math.round(umToSettingRaw(grinder, ss.aim) / gs) * gs, gs);   // finer than the slider's snap: this is a considered aim
+        if (hi - lo > 2 * gs - 1e-9) v = Math.min(roundTo(hi - gs, gs), Math.max(roundTo(lo + gs, gs), v));   // never repeat a setting that was off
+        planDraft.grind = Math.min(rg.hi, Math.max(rg.lo, v));
+        planDraft.grindDir = planDraft.grind < grind ? 'finer' : planDraft.grind > grind ? 'coarser' : 'same';
+        syncPlanChips('grind'); renderPlanValues();
+      }
+      document.getElementById('plan-last').insertAdjacentHTML('afterend', sweetSpotHtml(ss, grinder, planDraft.grind, temp, coffee ? coffee.name : 'Coffee', r.method, r));
+      document.getElementById('plan-tip').hidden = true;
+    }
+  }
   document.getElementById('plan-title').textContent = 'Plan next brew';
   document.getElementById('plan-save').textContent = 'Add to Up next';
   document.getElementById('plan-cancel').textContent = 'Not now';

@@ -757,7 +757,7 @@ function saveRecipe(opts) {
   if (!tapOnce('saveRecipe')) return;
   if (brewTimer.startedAt) stopBrewTimer();
   const editBrewId = document.getElementById('r-edit-id')?.value||'';
-  const brewData = {coffeeId:state.selectedCoffeeId, grinderId:state.selectedGrinderId||null, recipeId:state.selectedRecipeId||null, method:state.selectedMethod||'Espresso', grind:document.getElementById('r-grind').value, dose:document.getElementById('r-dose').value, yield:document.getElementById('r-yield').value, time:getBrewTimeSecs(), temp:document.getElementById('r-temp').value, extraction:state.selectedExtraction, rating:state.selectedRating, notes:document.getElementById('r-notes').value.trim(), taste:readTaste(), grindUm: settingToMicrons(selectedGrinder(), document.getElementById('r-grind').value)};
+  const brewData = {coffeeId:state.selectedCoffeeId, grinderId:state.selectedGrinderId||null, recipeId:state.selectedRecipeId||null, method:state.selectedMethod||'Espresso', grind:document.getElementById('r-grind').value, dose:document.getElementById('r-dose').value, yield:document.getElementById('r-yield').value, time:getBrewTimeSecs(), temp:document.getElementById('r-temp').value, extraction:state.selectedExtraction, rating:state.selectedRating, notes:document.getElementById('r-notes').value.trim(), taste:readTaste(), extGrade:(['under','over'].includes(state.selectedExtraction) && state.selectedExtGrade) || undefined, extUnsure:(state.selectedExtraction && state.selectedExtUnsure) || undefined, grindUm: settingToMicrons(selectedGrinder(), document.getElementById('r-grind').value)};
   if (waterOn() && !isScoreOnly()) { const wv = brewWaterValue(); brewData.water = wv || undefined; noteWaterUsed(wv); }
   const scoreMode = isScoreOnly();
   let wasAwaiting = false;
@@ -766,6 +766,9 @@ function saveRecipe(opts) {
     const idx = state.recipes.findIndex(x=>x.id===editBrewId);
     if(idx>=0) {
       const merged = {...state.recipes[idx],...brewData};
+      // Acidity is no longer a slider: keep an old brew's acidity score when it's edited
+      const oldT = state.recipes[idx].taste; if (oldT && oldT.acidity != null) merged.taste = { ...(merged.taste || {}), acidity: oldT.acidity };
+      ['extGrade', 'extUnsure'].forEach(k => { if (merged[k] === undefined) delete merged[k]; });
       // Moved to a different coffee: the bag number belonged to the old one
       if (state.recipes[idx].coffeeId !== brewData.coffeeId) { const nc = state.coffees.find(c => c.id === brewData.coffeeId); if (nc && nc.split) merged.bag = nc.split.bag; else delete merged.bag; }
       // A brew saved to score later is finished once a score has been given
@@ -786,7 +789,7 @@ function saveRecipe(opts) {
   ['r-grind','r-dose','r-yield','r-time','r-time-mins','r-time-secs','r-temp','r-notes'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   const re2=document.getElementById('r-edit-id');if(re2)re2.value='';
   const rt2=document.getElementById('r-modal-title');if(rt2)rt2.textContent='Log Brew';
-  state.selectedExtraction=''; state.selectedRating=0;
+  state.selectedExtraction=''; state.selectedExtGrade=''; state.selectedExtUnsure=false; state.selectedRating=0;
   document.querySelectorAll('.extraction-btn').forEach(b=>b.classList.remove('selected'));
   setRating(0);
   setScoreOnly(false); scheduleScoreReminders();

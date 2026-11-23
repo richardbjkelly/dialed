@@ -160,7 +160,7 @@ function sanitizeState(raw) {
   const plain = (v, max = 30) => { const t = String(v == null ? '' : v); return /^[\p{L}\p{N} .,+&\/()’:\-]*$/u.test(t) && t.length <= max ? t : ''; };
   const isoDate = v => (typeof v === 'string' && !isNaN(Date.parse(v))) ? v : undefined;
   const nums = (o, keys) => keys.forEach(k => { if (k in o) o[k] = numish(o[k]); });
-  const cleanTaste = t => { if (!isObj(t)) return undefined; const r = {}; ['sweetness','acidity','body','bitterness'].forEach(k => { const n = Math.round(Number(t[k])); if (t[k] != null && n >= 0 && n <= 5) r[k] = n; }); return Object.keys(r).length ? r : undefined; };
+  const cleanTaste = t => { if (!isObj(t)) return undefined; const r = {}; ['sweetness','sourness','acidity','body','bitterness'].forEach(k => { const n = Math.round(Number(t[k])); if (t[k] != null && n >= 0 && n <= 5) r[k] = n; }); return Object.keys(r).length ? r : undefined; };
   const out = {};
   out.coffees = (raw.coffees || []).filter(isObj).map(c => {
     const o = { ...c, id: fixId(c.id, 'c'), name: String(c.name == null || c.name === '' ? 'Unnamed coffee' : c.name) };
@@ -213,6 +213,8 @@ function sanitizeState(raw) {
     if (o.rating != null) o.rating = num010(o.rating);
     if ('taste' in o) { const t = cleanTaste(o.taste); if (t) o.taste = t; else delete o.taste; }
     if (!['under', 'good', 'over', ''].includes(o.extraction || '')) o.extraction = '';
+    if ('extGrade' in o && !(['slight', 'very'].includes(o.extGrade) && ['under', 'over'].includes(o.extraction))) delete o.extGrade;
+    if ('extUnsure' in o) { if (o.extUnsure === true && o.extraction) o.extUnsure = true; else delete o.extUnsure; }
     nums(o, ['dose', 'yield', 'temp', 'time', 'grindUm']);
     if ('bag' in o) { const n = Math.round(Number(o.bag)); if (n >= 1 && n <= 10) o.bag = n; else delete o.bag; }
     if ('grind' in o) o.grind = plain(o.grind, 20);
@@ -463,7 +465,7 @@ function openRecipeModal() {
   const rfin = document.getElementById('r-finish-bag'); if (rfin) rfin.checked = false;
   if (currentRecipe()) autofillFromRecipe(currentRecipe(), true);
   renderBrewTimer();
-  resetTaste();
+  resetTaste(); selectExtraction(''); tasteCheckKept = false;
   updateBrewLive();
   suggestionSuppressed = false; renderBrewHistory(); renderBrewSuggestion(); updateGrindMicrons();
   openModal('modal-recipe');
@@ -471,9 +473,24 @@ function openRecipeModal() {
 
 // ==================== FORM CONTROLS ====================
 function selectExtraction(val) {
+  val = val || '';
+  if (val !== state.selectedExtraction) { state.selectedExtGrade = ''; tasteCheckKept = false; }
   state.selectedExtraction = val;
+  if (!val) state.selectedExtUnsure = false;
   document.querySelectorAll('.extraction-btn').forEach(b => b.classList.remove('selected'));
-  document.querySelector('.extraction-btn.'+val)?.classList.add('selected');
+  if (val) document.querySelector('.extraction-btn.'+val)?.classList.add('selected');
+  syncExtRows();
+}
+// How far under or over (optional), and whether you're sure of the call
+function selectExtGrade(g) { state.selectedExtGrade = state.selectedExtGrade === g ? '' : g; tasteCheckKept = false; syncExtRows(); }
+function setExtSure(sure) { state.selectedExtUnsure = !sure; syncExtRows(); }
+function syncExtRows() {
+  const ex = state.selectedExtraction, gr = document.getElementById('r-ext-grade'), cf = document.getElementById('r-ext-conf');
+  if (gr) { gr.hidden = !(ex === 'under' || ex === 'over'); gr.className = 'xg-row ' + ex;
+    gr.querySelectorAll('.xg-chip').forEach(b => { const on = b.dataset.g === state.selectedExtGrade; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+  if (cf) { cf.hidden = !ex;
+    cf.querySelectorAll('.xg-chip').forEach(b => { const on = (b.dataset.c === 'unsure') === !!state.selectedExtUnsure; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+  renderTasteCheck();
 }
 function setRating(n) {
   n = Math.max(0, Math.min(10, Math.round(+n || 0)));
