@@ -1335,6 +1335,16 @@ No visible changes — two structural changes behind the scenes.
 - Steps are rounded to numbers that read well on each dial, for example 2 then 10 on a Niche Zero or Eureka Mignon, 1 then 5 on a DF64 or Sculptor 064S, and 0.1 then 0.5 on the Sculptor 078
 - As before, only the slider snaps. Typed values are kept as typed
 
+---
+
+## v3.64
+*23 November 2026*
+
+### Brew sounds
+- Starting the brew timer now plays a rising three-note "go". Resuming a paused timer plays one short note
+- The sound plays even on the first tap after opening the app. Before, phones could still have audio locked at that moment, so the first sound was lost
+- Like the other brew sounds, it plays only when **Brew sounds** is on in Settings
+
 ## Pending / Roadmap
 - Rebuild the APK once to pick up the new cup icon
 - Opt-in pooled data + trained model (see feasibility notes): backend, consent, deletion, ICO registration
@@ -1352,4 +1362,4 @@ No visible changes — two structural changes behind the scenes.
 
 ---
 
-*Document maintained automatically. Last updated: v3.63*
+*Document maintained automatically. Last updated: v3.64*

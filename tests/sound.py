@@ -1,4 +1,4 @@
-# Brew sounds: off by default; beeps at 3, 2, 1 before each timed step and a chime as it starts (also while minimised)
+# Brew sounds: off by default; a rising "go" on Start; beeps at 3, 2, 1 before each timed step and a chime as it starts (also while minimised)
 from playwright.sync_api import sync_playwright
 import json, sys
 res=[]; errs=[]
@@ -25,7 +25,8 @@ with sync_playwright() as p:
     ok('Settings switch turns it on and plays a sample chime', pg.get_attribute('#settings-brewsound-switch','aria-checked')=='true' and tones()==[784,1175])
     pg.evaluate("closeSettings()"); pg.wait_for_timeout(300)
     pg.evaluate("toggleBrewTimer(); clearInterval(brewTimer.tick)"); pg.wait_for_timeout(200)
-    run(0); ok('starting the brew: silent', tones()==[])
+    ok('starting the brew: rising three-note "go"', tones()==[523,659,1047])
+    run(0); ok('then quiet on the first tick', tones()==[])
     for t in [6,7,8,9]: run(t)
     ok('3, 2, 1 before the 0:10 step: three beeps', tones()==[880,880,880])
     run(10); ok('step starts: chime', tones()==[784,1175])
@@ -39,9 +40,13 @@ with sync_playwright() as p:
     ok('finish (3:00, "press over 30 seconds"): 3, 2, 1 and a chime, then quiet', tones()==[880,880,880,784,1175])
     pg.evaluate("stopBrewTimer()"); run(170)
     ok('stopped: silent', tones()==[])
-    pg.evaluate("resetBrewTimer(); state.selectedRecipeId=null; toggleBrewTimer(); clearInterval(brewTimer.tick)")
+    pg.evaluate("stopBrewTimer(); toggleBrewTimer(); clearInterval(brewTimer.tick)"); pg.wait_for_timeout(100)
+    tt=tones(); ok('resuming: one short note, not the "go"', tt==[988], tt)
+    pg.evaluate("stopBrewTimer()")
+    pg.evaluate("resetBrewTimer(); window.__tones.length=0; brewAudio.state='suspended'; state.selectedRecipeId=null; toggleBrewTimer(); clearInterval(brewTimer.tick)"); pg.wait_for_timeout(150)
+    ok('no timed recipe: still plays the "go", even when the tap has only just unlocked audio', tones()==[523,659,1047])
     for t in [0,5,10,60]: run(t)
-    ok('no timed recipe: silent', tones()==[])
+    ok('then silent', tones()==[])
     ok('setting is remembered', json.loads(pg.evaluate("localStorage.getItem('dialin_settings')")).get('brewSound') is True)
     ok('no page errors', not errs, errs)
 print(sum(res),'/',len(res)); sys.exit(0 if all(res) else 1)

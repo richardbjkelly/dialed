@@ -1288,7 +1288,7 @@ function renderTimerPill() {
   if (show) { const s = brewTimerSecs(); pill.querySelector('.tp-time').textContent = Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); }
 }
 function reopenBrewSheet() { openModal('modal-recipe'); renderTimerPill(); if (brewTimer.startedAt) openBrewMode(); }
-// ---- Brew sounds (optional): beeps at 3, 2, 1 seconds before each step and a chime as it starts ----
+// ---- Brew sounds (optional): a rising "go" when the timer starts, beeps at 3, 2, 1 seconds before each step and a chime as it starts ----
 // Made with Web Audio (no sound files). Phones only allow audio after a tap, so it's unlocked when you press Start brew.
 let brewAudio = null, brewSoundState = { idx: null, beeped: -1 };
 const brewSoundOn = () => appSettings.brewSound === true;
@@ -1307,11 +1307,15 @@ function brewTone(freq, start, dur, vol) {
   o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + dur + 0.03);
 }
 function playBrewSound(kind) {
-  if (!brewSoundOn() || !brewAudio || brewAudio.state !== 'running') return;
-  try {
+  if (!brewSoundOn() || !brewAudio) return;
+  const play = () => { try {
     if (kind === 'beep') brewTone(880, 0, 0.12, 0.25);
+    else if (kind === 'start') { brewTone(523, 0, 0.16, 0.28); brewTone(659, 0.11, 0.16, 0.28); brewTone(1047, 0.22, 0.55, 0.3); }   // rising three-note "go": the brew has started
+    else if (kind === 'resume') brewTone(988, 0, 0.18, 0.25);   // one short note: timer running again
     else { brewTone(784, 0, 0.35, 0.3); brewTone(1175, 0.14, 0.5, 0.28); }   // two-note chime: a new step
-  } catch(e) {}
+  } catch(e) {} };
+  if (brewAudio.state === 'running') play();
+  else if (kind === 'start' || kind === 'resume') brewAudio.resume().then(() => { if (brewAudio.state === 'running') play(); }).catch(() => {});   // the tap on Start has only just unlocked audio
 }
 // Called on every timer tick while brewing, whether brew mode is open or minimised
 function brewSoundTick() {
@@ -1328,11 +1332,12 @@ function brewSoundTick() {
 }
 function toggleBrewSound() {
   appSettings.brewSound = !brewSoundOn(); saveSettings(); syncSuggestedStartSwitch();
-  if (brewSoundOn()) { unlockBrewAudio(); setTimeout(() => playBrewSound('chime'), 60); showToast('Brew sounds on: beeps at 3, 2, 1, then a chime'); }
+  if (brewSoundOn()) { unlockBrewAudio(); setTimeout(() => playBrewSound('chime'), 60); showToast('Brew sounds on: a "go" as the timer starts, beeps at 3, 2, 1 before each step, then a chime'); }
 }
 async function toggleBrewTimer() {
   if (brewTimer.startedAt) { stopBrewTimer(); return; }
   unlockBrewAudio(); brewSoundState = { idx: null, beeped: -1 };
+  playBrewSound(brewTimer.elapsed > 0 ? 'resume' : 'start');
   brewTimer.startedAt = Date.now();
   clearInterval(brewTimer.tick);
   brewTimer.tick = setInterval(renderBrewTimer, 250);
