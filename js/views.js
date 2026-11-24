@@ -296,7 +296,7 @@ function showCoffeeDetail(id) {
       <button class="btn-secondary" style="flex:1" data-on-click="toggleFinishedBag('${c.id}')">${c.finishedBag?'↺ Reopen':'Finish bag'}</button>
     </div>
     ${c.finishedBag ? finishSummaryHtml(c) : ''}
-    ${bagPanelHtml(c)}${bestBrewHtml(c)}
+    ${bagPanelHtml(c)}${coffeeSweetSpotHtml(c)}${bestBrewHtml(c)}
     <div class="section-title" style="margin-bottom:4px">Brew Log</div>
     <div class="section-subtitle">${recs.length} attempt${recs.length!==1?'s':''}</div>
     ${recs.length?pagedBrewCards(recs, 'coffee-'+c.id):`<div class="empty-state"><div class="empty-icon"><svg class="ico" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3"/><path d="M9 3.5h6v3H9z"/><path d="M9 12h6M9 16h6"/></svg></div><div class="empty-title">No brews yet</div></div>`}

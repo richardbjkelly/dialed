@@ -1172,3 +1172,14 @@
   body.dark-mode .bss-use { background:var(--crema); border-color:var(--crema); color:#fff; }
   .bss-done { flex-shrink:0; font-size:12px; color:#2f7d55; font-weight:600; }
   body.dark-mode .bss-done { color:#6cc497; }
+  /* Sweet spot section on the coffee page */
+  .css-card { padding:4px 14px; }
+  .css-row { display:flex; align-items:center; gap:10px; padding:10px 0; }
+  .css-row + .css-row { border-top:1px solid var(--border); }
+  body.dark-mode .css-row + .css-row { border-top-color:var(--dm-border); }
+  .css-main { flex:1; min-width:0; }
+  .css-title { font-size:10px; letter-spacing:1px; text-transform:uppercase; opacity:.75; }
+  .css-val { margin-top:3px; font-size:12px; color:var(--text-muted); }
+  .css-val b { font-size:18px; color:var(--text); font-weight:600; }
+  .css-main .ss-conf { display:inline-block; margin-top:5px; font-size:10px; }
+  .css-plan { flex-shrink:0; padding:9px 12px; font-size:11px; }

@@ -1368,6 +1368,7 @@ No visible changes — two structural changes behind the scenes.
   - It starts at about 50µm for each doubling of the steep. Once you've brewed at least 4 coffees with two recipes that each have a sweet spot, the app works out your own figure from them and the card says so, e.g. "about 35µm per doubling, learned from 5 of your recipe comparisons"
   - Pour-overs, and recipes without a press or release step, use the usual length of your brews of that recipe: one figure for the recipe, not one per brew
 - **Sweet spot in Log Brew:** for a coffee you've brewed before, a line above the grind shows the sweet spot for the recipe you've picked, e.g. "Sweet spot 9.3 · between 9 and 9.5 · Fairly sure", with **Use 9.3** to fill in the grind. If your last brew was good it says "Last brew good at 9.5 · repeat it". It follows the **Suggested start** setting and doesn't show when editing or repeating a brew
+- **Sweet spot on the coffee page:** a section above the best-brew card with one row for each recipe you've used on the coffee, newest first. Each row has the setting to try, the likely range (e.g. "9.3 · between 9 and 9.5"), Fairly sure or Still learning, and a **Plan next** button that plans from your last brew with that recipe. If the last brew was good, the row says to repeat it
 - Behind it is a small probability model of where each coffee's sweet spot is, run on the phone. Its settings were tuned on a real 80-brew history
 
 ## Pending / Roadmap

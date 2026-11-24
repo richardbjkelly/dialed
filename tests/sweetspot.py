@@ -90,6 +90,19 @@ with sync_playwright() as p:
     pg.evaluate(f"editBrew('{last('h',H)}')"); pg.wait_for_timeout(500)
     ok('editing a brew: no line', pg.inner_text('#brew-suggestion').strip()=='')
     closeall(pg)
+    # ---- Coffee page ----
+    closeall(pg); pg.evaluate("showView('coffees'); showCoffeeDetail('h')"); pg.wait_for_timeout(500)
+    rows=pg.evaluate("[...document.querySelectorAll('#view-coffees .css-row')].map(r=>r.innerText.replace(/\\s+/g,' ').trim())")
+    ok('coffee page: a Sweet spot section with one row per recipe', len(rows)==2 and pg.locator('#view-coffees .divider:has-text("Sweet spot")').count()==1, rows)
+    ok('newest recipe first: 2:2 (9.8, between 9.6 and 10), then Hoffmann (9.3, between 9 and 9.5)', '2:2' in rows[0] and '9.8' in rows[0] and 'between 9.6 and 10' in rows[0] and 'HOFFMANN' in rows[1].upper() and '9.3' in rows[1] and 'between 9 and 9.5' in rows[1], rows)
+    ok('it sits above the best-brew card', pg.evaluate("(()=>{const a=document.querySelector('#view-coffees .css-card'), b=document.querySelector('#view-coffees .bb-wrap, #view-coffees .bb-slide'); return !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)>0})()"))
+    pg.locator('#view-coffees .css-row').nth(1).locator('.css-plan').click(); pg.wait_for_timeout(500)
+    ok('Plan next opens the plan sheet from the last Hoffmann brew, at 9.3', pg.evaluate("document.getElementById('modal-plan').classList.contains('open')") and pg.evaluate(f"planDraft.from.id")==last('h',H) and pg.evaluate("planDraft.grind")==9.3)
+    closeall(pg); pg.evaluate("showCoffeeDetail('j')"); pg.wait_for_timeout(400)
+    t=pg.inner_text('#view-coffees .css-card')
+    ok('last brew good: "9.5 · last brew good, repeat it", no confidence chip', '9.5' in t and 'last brew good, repeat it' in t and pg.locator('#view-coffees .css-card .ss-conf').count()==0, t)
+    pg.evaluate("showCoffeeDetail('n')"); pg.wait_for_timeout(400)
+    ok('coffee with no scored brews: no section', pg.locator('#view-coffees .css-card').count()==0 and pg.locator('#view-coffees .divider:has-text("Sweet spot")').count()==0)
     # Learning the contact-time figure from coffees brewed with both recipes
     closeall(pg)
     pg.evaluate(f"""(()=>{{ const um=g=>235+Math.round(g*55.56); let i=0;

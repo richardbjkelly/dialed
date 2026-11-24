@@ -1153,36 +1153,67 @@ function computeSuggestion(cfId, method) {
 
 // Log Brew for a coffee you've brewed before: the sweet spot and the setting to try, from your last brew of it
 let brewSweetTry = null;
-function brewSweetSpotHtml() {
-  brewSweetTry = null;
-  const method = state.selectedMethod, rid = state.selectedRecipeId || null, g = selectedGrinder();
-  const mine = brewsFor(state.selectedCoffeeId).filter(r => r.method === method).sort((a, b) => tsOf(b) - tsOf(a));
+// The setting to try next for one coffee + method + recipe, from the last brew of it on grinder g.
+// Shared by Log Brew and the coffee page. Returns null when there's nothing solid to say.
+function sweetSpotSuggestion(coffeeId, method, rid, g) {
+  const mine = brewsFor(coffeeId).filter(r => r.method === method).sort((a, b) => tsOf(b) - tsOf(a));
   const last = mine.find(r => (r.recipeId || null) === rid) || mine[0];
-  if (!last || !g || last.grinderId !== g.id || !grinderScale(g) || numOrNull(last.grind) === null) return '';
+  if (!last || !g || last.grinderId !== g.id || !grinderScale(g) || numOrNull(last.grind) === null) return null;
   const temp = numOrNull(last.temp), timeRef = (last.recipeId || null) === rid ? last.time : recipeTypicalSecs(method, rid);
-  const ss = sweetSpot(state.selectedCoffeeId, method, temp, rid, timeRef); if (!ss) return '';
+  const ss = sweetSpot(coffeeId, method, temp, rid, timeRef); if (!ss) return null;
   const gs = planGrindStep(g, method, last.grind), base = +last.grind;
   let v;
   if (ss.bracket && last.extraction !== 'good') v = bracketAim(ss, g, gs);
   else if (last.extraction === 'good' || !last.extraction) v = base;
   else { const n = gradedNudge(planGrindNudge(g, method, last.grind), last.extGrade, gs) || gs; v = roundTo(last.extraction === 'under' ? base - n : base + n, gs); }
   const sc = grinderScale(g); v = Math.min(sc.s1, Math.max(sc.s0, v));
-  if ((last.recipeId || null) !== rid && !ss.bracket) return '';   // a different recipe with no bracket: nothing solid to say yet
-  brewSweetTry = String(v);
+  if ((last.recipeId || null) !== rid && !ss.bracket) return null;   // a different recipe with no bracket: nothing solid to say yet
+  if (ss.pooled && !ss.bracket && (last.recipeId || null) === rid && mine.filter(r => (r.recipeId || null) === rid && r.extraction).length < 1) return null;
+  const repeat = last.extraction === 'good' && !ss.bracket;
+  const eq = p => ss.pooled ? String(roundTo(umToSettingRaw(g, p.x), gs)) : escHtml(p.r.grind);   // pooled: in this recipe's terms
+  const side = ss.bracket ? `between ${eq(ss.coarsestOver)} and ${eq(ss.finestUnder)}`
+    : ss.finestUnder && !ss.goods.length && !ss.coarsestOver ? `finer than ${eq(ss.finestUnder)}`
+    : ss.coarsestOver && !ss.goods.length && !ss.finestUnder ? `coarser than ${eq(ss.coarsestOver)}` : '';
+  const conf = `<span class="ss-conf ${ss.sure ? 'sure' : 'learning'}">${ss.sure ? 'Fairly sure' : 'Still learning'}</span>`;
+  return { v, last, ss, repeat, side, conf };
+}
+function brewSweetSpotHtml() {
+  brewSweetTry = null;
+  const s = sweetSpotSuggestion(state.selectedCoffeeId, state.selectedMethod, state.selectedRecipeId || null, selectedGrinder());
+  if (!s) return '';
+  const v = s.v; brewSweetTry = String(v);
   const cur = (document.getElementById('r-grind')?.value || '').trim();
-  let txt;
-  if (last.extraction === 'good' && !ss.bracket) txt = `<span class="bss-k">Last brew good</span> at <b>${v}</b> · repeat it`;
-  else {
-    const eq = p => ss.pooled ? String(roundTo(umToSettingRaw(g, p.x), gs)) : escHtml(p.r.grind);   // pooled: in this recipe's terms
-    const side = ss.bracket ? ` · between ${eq(ss.coarsestOver)} and ${eq(ss.finestUnder)}`
-      : ss.finestUnder && !ss.goods.length && !ss.coarsestOver ? ` · finer than ${eq(ss.finestUnder)}`
-      : ss.coarsestOver && !ss.goods.length && !ss.finestUnder ? ` · coarser than ${eq(ss.coarsestOver)}` : '';
-    txt = `<span class="bss-k">Sweet spot</span> <b>${v}</b>${side} · <span class="ss-conf ${ss.sure ? 'sure' : 'learning'}">${ss.sure ? 'Fairly sure' : 'Still learning'}</span>`;
-  }
+  const txt = s.repeat ? `<span class="bss-k">Last brew good</span> at <b>${v}</b> · repeat it`
+    : `<span class="bss-k">Sweet spot</span> <b>${v}</b>${s.side ? ' · ' + s.side : ''} · ${s.conf}`;
   return `<div class="bss">
     <div class="bss-txt">${txt}</div>
     ${cur !== '' && +cur === v ? '<span class="bss-done">✓ Set</span>' : `<button type="button" class="bss-use" data-on-click="useSweetSpot()">Use ${v}</button>`}
   </div>`;
+}
+// Coffee page: one row per recipe you've used on this coffee, most recent first, each with Plan next
+function coffeeSweetSpotHtml(cf) {
+  if (!cf) return '';
+  const groups = new Map();
+  brewsFor(cf.id).filter(r => r.extraction).sort((a, b) => tsOf(b) - tsOf(a)).forEach(r => {
+    const k = r.method + '|' + (r.recipeId || ''); if (!groups.has(k)) groups.set(k, r);
+  });
+  const rows = [];
+  for (const last of groups.values()) {
+    if (rows.length >= 4) break;
+    const g = last.grinderId ? GRINDERS.find(x => x.id === last.grinderId) : null;
+    const s = sweetSpotSuggestion(cf.id, last.method, last.recipeId || null, g); if (!s) continue;
+    // Plan from the newest brew of this recipe (scored or not), so the plan starts where you are
+    const newest = brewsFor(cf.id).filter(r => r.method === last.method && (r.recipeId || null) === (last.recipeId || null)).sort((a, b) => tsOf(b) - tsOf(a))[0] || last;
+    rows.push(`<div class="css-row">
+      <div class="css-main">
+        <div class="css-title">${brewRecipeLabel(last)}</div>
+        <div class="css-val"><b>${s.v}</b>${s.repeat ? ' <span>· last brew good, repeat it</span>' : s.side ? ` <span>· ${s.side}</span>` : ''}</div>
+        ${s.repeat ? '' : s.conf}
+      </div>
+      <button type="button" class="btn-secondary css-plan" data-on-click="openPlanNext('${newest.id}')" aria-label="Plan next ${escHtml(last.method)} brew">⇢ Plan next</button>
+    </div>`);
+  }
+  return rows.length ? `<div class="divider">Sweet spot</div><div class="ss-card css-card">${rows.join('')}</div>` : '';
 }
 function syncSweetUse() {   // the Use button turns into ✓ Set when the grind matches, and back if it's moved
   const box = document.querySelector('#brew-suggestion .bss'); if (!box || brewSweetTry === null) return;
