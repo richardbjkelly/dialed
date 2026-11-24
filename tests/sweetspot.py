@@ -9,7 +9,7 @@ um=lambda g: 235+round(float(g)*55.56)
 n=[0]
 def brew(cid,g,ex,rec,time,grade=None,temp='90',rating=7,grinder='e29'):
     n[0]+=1
-    r={'id':f'{cid}{n[0]}','coffeeId':cid,'grinderId':grinder,'method':'AeroPress','recipeId':rec,'grind':g,'grindUm':um(g),'dose':'11','yield':'200','temp':temp,'time':time,'extraction':ex,'rating':rating,
+    r={'id':f'{cid}{n[0]}','coffeeId':cid,'grinderId':grinder,'method':'AeroPress','recipeId':rec,'grind':g,'grindUm':(um(g) if grinder=='e29' else round(100+float(g)*2.5)),'dose':'11','yield':'200','temp':temp,'time':time,'extraction':ex,'rating':rating,
        'createdAt':(datetime.datetime(2026,11,20)+datetime.timedelta(hours=n[0])).isoformat()+'Z'}
     if grade: r['extGrade']=grade
     return r
@@ -21,7 +21,7 @@ seed={'coffees':[{'id':c,'name':nm,'roaster':'R','roastDate':T,'weight':250} for
    # Juliet: last brew good
    brew('j','9','over',H,195), brew('j','9.5','good',H,195,rating=8),
    # Kilo: brewed on another grinder
-   brew('k','40','under',H,195,grinder='e13'), brew('k','36','over',H,195,grinder='e13')]}
+   brew('k','260','under',H,195,grinder='e13'), brew('k','250','over',H,195,grinder='e13')]}
 seed['customRecipes']=[{'id':C,'name':'2:2 AeroPress','author':'Me','method':'AeroPress','dose':11,'water':200,'temp':100,'ratio':'1:18','steps':['Add 11g coffee.','0:00 — Pour 200g.','0:10 — Insert plunger to seal.','4:00 — Press slowly over 30 seconds.'],'custom':True}]
 seed['recipes'].sort(key=lambda r:r['createdAt'], reverse=True)
 def closeall(pg): pg.evaluate("document.querySelectorAll('.modal-overlay.open').forEach(m=>closeModal(m.id))"); pg.wait_for_timeout(350)
@@ -48,7 +48,7 @@ with sync_playwright() as p:
     ok(f'Hoffmann brews count as {adj}µm coarser (shorter contact), its own brew unchanged', all(d==adj for r,d in ss['xs'] if r==H) and all(d==0 for r,d in ss['xs'] if r==C), ss['xs'])
     pg.evaluate(f"openPlanNext('{last('h',C)}')"); pg.wait_for_timeout(500)
     t=pg.inner_text('#plan-sweetspot')
-    ok('pooled card says it includes your other recipes, allowing for contact time', 'Includes your other AeroPress recipes, allowing for their contact time and temperature' in t, t)
+    ok('pooled card says it includes your other recipes, allowing for contact time', 'Includes your other AeroPress recipes, allowing for their contact time, ratio and temperature' in t, t)
     ok('pooled card is titled by method, not one recipe', 'HOTEL, AEROPRESS' in t.upper(), t[:60])
     closeall(pg)
     # Contact time matters: a longer recipe needs a coarser grind for the same result
@@ -72,10 +72,25 @@ with sync_playwright() as p:
     ok('and the button turns into ✓ Set', pg.locator('#brew-suggestion .bss-done').count()==1)
     pg.evaluate("document.getElementById('r-grind').value='9.5'; updateGrindMicrons()")
     ok('moving the grind away brings Use back', pg.locator('#brew-suggestion .bss-use').count()==1)
+    # Recording where the grind came from
+    t=logbrew('h',H); pg.click('#brew-suggestion .bss-use'); pg.evaluate("document.getElementById('r-dose').value='11'; saveRecipe()"); pg.wait_for_timeout(800)
+    sg=pg.evaluate("state.recipes[0].suggested")
+    ok('a brew made with the sweet spot records it, followed', sg=={'src':'sweet','grind':'9.3','followed':True}, sg)
+    closeall(pg); t=logbrew('h',H); pg.evaluate("document.getElementById('r-grind').value='10'; document.getElementById('r-dose').value='11'; saveRecipe()"); pg.wait_for_timeout(800)
+    sg=pg.evaluate("state.recipes[0].suggested")
+    ok('shown but not used: recorded as not followed', sg and sg['src']=='sweet' and sg['followed']==False, sg)
+    closeall(pg); pg.evaluate("state.recipes=state.recipes.slice(2); save()")
+    pg.evaluate(f"openPlanNext('{last('h',H)}')"); pg.wait_for_timeout(400); pg.evaluate("savePlan()"); pg.wait_for_timeout(600)
+    pid=pg.evaluate("state.plannedBrews[0].id"); pg.evaluate(f"brewPlan('{pid}')"); pg.wait_for_timeout(600)
+    pg.evaluate("document.getElementById('r-dose').value='11'; saveRecipe()"); pg.wait_for_timeout(800)
+    sg=pg.evaluate("state.recipes[0].suggested")
+    ok('Brew now from Up next records the plan, followed', sg=={'src':'plan','grind':'9.3','followed':True}, sg)
+    closeall(pg); pg.evaluate("state.recipes=state.recipes.slice(1); save()")
     t=logbrew('j',H)
     ok('last brew good: "Last brew good at 9.5 · repeat it"', 'LAST BREW GOOD' in t.upper() and '9.5' in t and 'repeat it' in t, t)
     t=logbrew('k',H,'e29')
-    ok('different grinder from the last brew: no line', t=='', t)
+    exp=pg.evaluate("(()=>{const ss=sweetSpot('k','AeroPress',90,'aeropress-hoffmann',195); const n=GRINDERS.find(g=>g.id==='e13'), s=GRINDERS.find(g=>g.id==='e29'); const vN=bracketAim(ss,n,planGrindStep(n,'AeroPress','255')); return roundTo(umToSettingRaw(s, settingToMicrons(n,String(vN))),0.1)})()")
+    ok(f'different grinder: the sweet spot is carried across by particle size ({exp} on the 078S)', 'SWEET SPOT' in t.upper() and str(exp) in t and 'from your' in t.lower() and 'Still learning' in t, (t,exp))
     t=logbrew('k',H,'e13')
     ok('same grinder (Niche): line shows', 'SWEET SPOT' in t.upper(), t)
     closeall(pg); pg.evaluate("state.selectedCoffeeId='h'; state.selectedMethod='AeroPress'; state.selectedGrinderId='e29'; openRecipeModal(); setBrewPage('setup')"); pg.wait_for_timeout(500)

@@ -215,6 +215,9 @@ function sanitizeState(raw) {
     if ('taste' in o) { const t = cleanTaste(o.taste); if (t) o.taste = t; else delete o.taste; }
     if (!['under', 'good', 'over', ''].includes(o.extraction || '')) o.extraction = '';
     if ('extGrade' in o && !(['slight', 'very'].includes(o.extGrade) && ['under', 'over'].includes(o.extraction))) delete o.extGrade;
+    if ('suggested' in o) { const sg = o.suggested;
+      if (sg && typeof sg === 'object' && ['plan', 'sweet'].includes(sg.src) && /^[0-9.]{1,8}$/.test(String(sg.grind))) o.suggested = { src: sg.src, grind: String(sg.grind), followed: sg.followed === true };
+      else delete o.suggested; }
     if ('extUnsure' in o) { if (o.extUnsure === true && o.extraction) o.extUnsure = true; else delete o.extUnsure; }
     nums(o, ['dose', 'yield', 'temp', 'time', 'grindUm']);
     if ('bag' in o) { const n = Math.round(Number(o.bag)); if (n >= 1 && n <= 10) o.bag = n; else delete o.bag; }

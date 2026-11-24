@@ -1371,6 +1371,19 @@ No visible changes — two structural changes behind the scenes.
 - **Sweet spot on the coffee page:** a section above the best-brew card with one row for each recipe you've used on the coffee, newest first. Each row has the setting to try, the likely range (e.g. "9.3 · between 9 and 9.5"), Fairly sure or Still learning, and a **Plan next** button that plans from your last brew with that recipe. If the last brew was good, the row says to repeat it
 - Behind it is a small probability model of where each coffee's sweet spot is, run on the phone. Its settings were tuned on a real 80-brew history
 
+---
+
+## v3.66
+*24 November 2026*
+
+### Sweet spot
+- **Across grinders:** the sweet spot now carries over to a different grinder by particle size. Log Brew on another grinder shows the matching setting there, e.g. "Sweet spot 22 · Still learning · from your Timemore Sculptor 078S brews"
+- **Ratio:** when recipes are pooled, a recipe that uses more water per gram counts as a slightly finer grind (about 60µm for each doubling of the ratio). It's taken out before the app learns your contact-time figure. Like contact time, it comes from the recipe, not the brew
+- **Where the grind came from:** each new brew now records whether it came from a plan in Up next or the Log Brew sweet spot, what was suggested, and whether you used it. Nothing shows yet; this is groundwork for a track record of how often suggestions come out good
+
+### Checked
+- Bug audit of v3.65: every handler is registered, and opening every screen, every coffee's sweet spot, Plan next for all 113 brews in a real history and Log Brew for every coffee, recipe and grinder gave no errors, no blank values and no failed requests. Re-saving brews without changes leaves them exactly as they were
+
 ## Pending / Roadmap
 - Rebuild the APK once to pick up the new cup icon
 - Opt-in pooled data + trained model (see feasibility notes): backend, consent, deletion, ICO registration
@@ -1388,4 +1401,4 @@ No visible changes — two structural changes behind the scenes.
 
 ---
 
-*Document maintained automatically. Last updated: v3.65*
+*Document maintained automatically. Last updated: v3.66*

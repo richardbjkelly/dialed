@@ -780,7 +780,14 @@ function saveRecipe(opts) {
   if (!editBrewId) {
     newBrewId = newId();
     const bagOf = state.coffees.find(c => c.id === brewData.coffeeId);
-    state.recipes.unshift({id:newBrewId, createdAt:new Date().toISOString(), ...brewData, ...(bagOf && bagOf.split ? { bag: bagOf.split.bag } : {})});
+    // Where the grind came from, so the app can later say how often its suggestions came out good
+    const pid = document.getElementById('r-plan-id')?.value || '';
+    const plan = pid ? (state.plannedBrews || []).find(p => p.id === pid) : null;
+    const g = String(brewData.grind || '').trim();
+    let suggested = null;
+    if (plan && plan.grind) suggested = { src: 'plan', grind: String(plan.grind), followed: g !== '' && +g === +plan.grind };
+    else if (typeof brewSweetTry !== 'undefined' && brewSweetTry !== null && brewSweetCoffee === brewData.coffeeId) suggested = { src: 'sweet', grind: brewSweetTry, followed: g !== '' && +g === +brewSweetTry };
+    state.recipes.unshift({id:newBrewId, createdAt:new Date().toISOString(), ...brewData, ...(bagOf && bagOf.split ? { bag: bagOf.split.bag } : {}), ...(suggested ? { suggested } : {})});
   }
   const planId = document.getElementById('r-plan-id')?.value || '';
   if (planId) { state.plannedBrews = (state.plannedBrews||[]).filter(p => p.id !== planId); document.getElementById('r-plan-id').value=''; }

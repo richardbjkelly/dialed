@@ -1152,13 +1152,25 @@ function computeSuggestion(cfId, method) {
 }
 
 // Log Brew for a coffee you've brewed before: the sweet spot and the setting to try, from your last brew of it
-let brewSweetTry = null;
+let brewSweetTry = null, brewSweetCoffee = null;
 // The setting to try next for one coffee + method + recipe, from the last brew of it on grinder g.
 // Shared by Log Brew and the coffee page. Returns null when there's nothing solid to say.
-function sweetSpotSuggestion(coffeeId, method, rid, g) {
+function sweetSpotSuggestion(coffeeId, method, rid, gTarget) {
   const mine = brewsFor(coffeeId).filter(r => r.method === method).sort((a, b) => tsOf(b) - tsOf(a));
   const last = mine.find(r => (r.recipeId || null) === rid) || mine[0];
-  if (!last || !g || last.grinderId !== g.id || !grinderScale(g) || numOrNull(last.grind) === null) return null;
+  const g = last && last.grinderId ? GRINDERS.find(x => x.id === last.grinderId) : null;
+  if (!last || !g || !gTarget || !grinderScale(g) || !grinderScale(gTarget) || numOrNull(last.grind) === null) return null;
+  const s = sweetSpotSuggestionOn(mine, last, coffeeId, method, rid, g);
+  if (!s || gTarget.id === g.id) return s;
+  // Another grinder: carry the setting across by particle size. New ground, so always "still learning".
+  const gt = planGrindStep(gTarget, method, ''), sc = grinderScale(gTarget);
+  const conv = v => { const um = settingToMicrons(g, String(v)); return um === null ? null : Math.min(sc.s1, Math.max(sc.s0, roundTo(Math.round(umToSettingRaw(gTarget, um) / gt) * gt, gt))); };
+  const v = conv(s.v); if (v === null) return null;
+  const side = s.side.replace(/(\d+(?:\.\d+)?)/g, m => String(conv(m) ?? m));
+  const from = escHtml([g.brand, g.model].filter(Boolean).join(' ') || 'other grinder');
+  return { ...s, v, side, cross: from, repeat: false, side: s.repeat ? 'your last brew was good' : side, conf: `<span class="ss-conf learning">Still learning · from your ${from} brews</span>` };
+}
+function sweetSpotSuggestionOn(mine, last, coffeeId, method, rid, g) {
   const temp = numOrNull(last.temp), timeRef = (last.recipeId || null) === rid ? last.time : recipeTypicalSecs(method, rid);
   const ss = sweetSpot(coffeeId, method, temp, rid, timeRef); if (!ss) return null;
   const gs = planGrindStep(g, method, last.grind), base = +last.grind;
@@ -1178,10 +1190,10 @@ function sweetSpotSuggestion(coffeeId, method, rid, g) {
   return { v, last, ss, repeat, side, conf };
 }
 function brewSweetSpotHtml() {
-  brewSweetTry = null;
+  brewSweetTry = null; brewSweetCoffee = null;
   const s = sweetSpotSuggestion(state.selectedCoffeeId, state.selectedMethod, state.selectedRecipeId || null, selectedGrinder());
   if (!s) return '';
-  const v = s.v; brewSweetTry = String(v);
+  const v = s.v; brewSweetTry = String(v); brewSweetCoffee = state.selectedCoffeeId;
   const cur = (document.getElementById('r-grind')?.value || '').trim();
   const txt = s.repeat ? `<span class="bss-k">Last brew good</span> at <b>${v}</b> · repeat it`
     : `<span class="bss-k">Sweet spot</span> <b>${v}</b>${s.side ? ' · ' + s.side : ''} · ${s.conf}`;
@@ -1231,7 +1243,7 @@ function useSweetSpot() {
 
 let suggestionSuppressed = false, lastSuggestion = null;
 function renderBrewSuggestion() {
-  const el = document.getElementById('brew-suggestion'); if (!el) return;
+  const el = document.getElementById('brew-suggestion'); brewSweetTry = null; brewSweetCoffee = null; if (!el) return;
   const editing = !!document.getElementById('r-edit-id')?.value;
   if (appSettings.suggestedStart !== false && !suggestionSuppressed && !editing && state.selectedCoffeeId && brewsFor(state.selectedCoffeeId).length) { el.innerHTML = brewSweetSpotHtml(); lastSuggestion = null; return; }
   if (appSettings.suggestedStart === false || suggestionSuppressed || editing || !state.selectedCoffeeId || brewsFor(state.selectedCoffeeId).length) { el.innerHTML = ''; lastSuggestion = null; return; }
@@ -1830,8 +1842,10 @@ function roundTo(v, step) { const d = step < 1 ? String(step).split('.')[1].leng
 // slower). So it only matters when recipes are compared: each recipe gets its own sweet spot once it has two brews with
 // a result; until then its brews are pooled with the method's other recipes, allowing for each recipe's contact time.
 // Each doubling of contact time counts as about 50µm finer, until your own brews say otherwise (contactK).
+// Ratio belongs to the recipe too: more water per gram extracts more, so each doubling of the ratio counts as about
+// 60µm finer (a starting estimate; it barely matters between recipes with similar ratios).
 // Runs on the phone; tested against a real brew history in v3.65.
-const SS = { K: 15, KC: 50, W: 50, SIG: 40, PRIOR_SD: 150, VERY: 3 };   // K, W, SIG: best fit on a real 80-brew history
+const SS = { K: 15, KC: 50, KR: 60, W: 50, SIG: 40, PRIOR_SD: 150, VERY: 3 };   // K, W, SIG: best fit on a real 80-brew history
 function ssPhi(z) {   // standard normal CDF
   const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2);
   const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
@@ -1856,11 +1870,12 @@ function sweetSpot(coffeeId, method, tRef, recipeId, timeRef) {
   const mine = all.filter(r => (r.recipeId || null) === (recipeId === undefined ? (r.recipeId || null) : (recipeId || null)));
   const pooled = mine.length < 2;
   const use = pooled ? all : mine;
-  const tc = plannedContactSecs(method, recipeId) || numOrNull(timeRef);
+  const tc = plannedContactSecs(method, recipeId) || numOrNull(timeRef), rr = plannedRatio(method, recipeId);
   const kc = pooled ? contactK().k : 0;
   const pts = use.map(r => { const um = brewUm(r);
-    const t = numOrNull(r.temp), c = pooled ? plannedContactSecs(method, r.recipeId || null) : null;
-    const x = um - (t !== null && tRef !== null ? SS.K * (t - tRef) : 0) - (pooled && c > 0 && tc > 0 ? kc * Math.log2(c / tc) : 0);
+    const t = numOrNull(r.temp), c = pooled ? plannedContactSecs(method, r.recipeId || null) : null, q = pooled ? plannedRatio(method, r.recipeId || null) : null;
+    const x = um - (t !== null && tRef !== null ? SS.K * (t - tRef) : 0) - (pooled && c > 0 && tc > 0 ? kc * Math.log2(c / tc) : 0)
+      - (pooled && q > 0 && rr > 0 ? SS.KR * Math.log2(q / rr) : 0);
     return { r, um, x, ex: r.extraction, grade: r.extGrade, w: r.extUnsure ? 0.5 : 1 }; });
   if (pts.length < 2) return null;
   const otherRecipes = pooled && new Set(use.map(r => r.recipeId || null)).size > 1;
@@ -1913,6 +1928,20 @@ function plannedContactSecsNow(method, recipeId) {
   }
   return recipeTypicalSecs(method, recipeId);
 }
+// A recipe's ratio (water ÷ coffee): from the recipe, else the usual ratio of your brews of it. One figure per recipe.
+let ratioMemo = null;
+function plannedRatio(method, recipeId) {
+  const key = method + '|' + (recipeId || '');
+  if (!ratioMemo) { ratioMemo = new Map(); queueMicrotask(() => { ratioMemo = null; }); }
+  if (ratioMemo.has(key)) return ratioMemo.get(key);
+  const rec = recipeId ? getAllRecipesForMethod(method).find(x => x.id === recipeId) : null;
+  let v = rec && +rec.dose > 0 && +rec.water > 0 ? +rec.water / +rec.dose : null;
+  if (!v) {
+    const rs = state.recipes.filter(r => r.method === method && (r.recipeId || null) === (recipeId || null)).map(r => numOrNull(r.yield) / numOrNull(r.dose)).filter(x => isFinite(x) && x > 0).sort((a, b) => a - b);
+    v = rs.length ? rs[Math.floor(rs.length / 2)] : null;
+  }
+  ratioMemo.set(key, v); return v;
+}
 // How much contact time matters, learned from coffees you've brewed with two recipes of different contact times.
 // Each such pair compares the two recipes' own sweet spots; with 4 or more, your figure replaces the 50µm starting estimate
 // (pulled gently towards it while there are few).
@@ -1928,10 +1957,11 @@ function contactK() {
     Object.entries(byMethod).forEach(([method, recs]) => {
       const ids = Object.keys(recs).filter(id => recs[id].length >= 2);
       const spots = ids.map(id => { const rid = id || null, ss = sweetSpot(c.id, method, 93, rid, null), ct = plannedContactSecs(method, rid);
-        return ss && !ss.pooled && ct > 0 && (ss.bracket || ss.goods.length) ? { mean: ss.mean, ct } : null; }).filter(Boolean);
+        return ss && !ss.pooled && ct > 0 && (ss.bracket || ss.goods.length) ? { mean: ss.mean, ct, q: plannedRatio(method, rid) } : null; }).filter(Boolean);
       for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) {
         const dl = Math.log2(spots[i].ct / spots[j].ct); if (Math.abs(dl) < 0.1) continue;
-        sxy += (spots[i].mean - spots[j].mean) * dl; sxx += dl * dl; res.n++;
+        const dq = spots[i].q > 0 && spots[j].q > 0 ? SS.KR * Math.log2(spots[i].q / spots[j].q) : 0;   // take out the ratio's share first
+        sxy += (spots[i].mean - spots[j].mean - dq) * dl; sxx += dl * dl; res.n++;
       }
     });
   });
@@ -1983,7 +2013,7 @@ function sweetSpotHtml(ss, g, tryVal, tRef, cfName, method, last) {
     const gs = ss.goods.map(p => +p.r.grind).filter(isFinite);
     why = gs.length ? `Your good brews were at ${[...new Set(gs)].sort((x, y) => x - y).join(', ')}. Try <b>${tryVal}</b>.` : `Try <b>${tryVal}</b>.`;
   }
-  if (ss.pooled) why += ` Includes your other ${escHtml(method)} recipes, allowing for their contact time and temperature`
+  if (ss.pooled) why += ` Includes your other ${escHtml(method)} recipes, allowing for their contact time, ratio and temperature`
     + (ss.contact && ss.contact.learned ? ` (contact time: about ${Math.round(ss.contact.k)}µm per doubling, learned from ${ss.contact.n} of your recipe comparisons).` : '.');
   else if (ss.mixedTemps) why += ` Brews at other temperatures are allowed for (1°C ≈ 15µm).`;
   return `<div class="ss-card" id="plan-sweetspot">
