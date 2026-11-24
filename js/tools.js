@@ -1794,10 +1794,11 @@ function roundTo(v, step) { const d = step < 1 ? String(step).split('.')[1].leng
 // Each result is an uncertain clue about the sweet spot's position: under means the grind was coarser than it,
 // over means finer, good means close. "Slightly" and "very" say how far, "Not sure" makes a clue count half.
 // Hotter water extracts more, so 1°C counts as about 15µm finer (fitted to real brews; a rough figure).
-// Longer contact time extracts more too: each doubling counts as about 50µm finer. This lets two recipes for the same
-// method share what they've learned, e.g. a 3-minute and a 5-minute AeroPress (a prior, not yet confirmed by data).
-// Each recipe gets its own sweet spot once it has two brews with a result; until then its brews are pooled with the
-// method's other recipes, allowing for contact time and temperature.
+// Longer contact time extracts more too. Contact time belongs to the recipe, not the brew: it is the recipe's planned
+// steep (the time its steps say to press or release), never the timer reading, which follows the grind (finer presses
+// slower). So it only matters when recipes are compared: each recipe gets its own sweet spot once it has two brews with
+// a result; until then its brews are pooled with the method's other recipes, allowing for each recipe's contact time.
+// Each doubling of contact time counts as about 50µm finer, until your own brews say otherwise (contactK).
 // Runs on the phone; tested against a real brew history in v3.65.
 const SS = { K: 15, KC: 50, W: 50, SIG: 40, PRIOR_SD: 150, VERY: 3 };   // K, W, SIG: best fit on a real 80-brew history
 function ssPhi(z) {   // standard normal CDF
@@ -1824,10 +1825,11 @@ function sweetSpot(coffeeId, method, tRef, recipeId, timeRef) {
   const mine = all.filter(r => (r.recipeId || null) === (recipeId === undefined ? (r.recipeId || null) : (recipeId || null)));
   const pooled = mine.length < 2;
   const use = pooled ? all : mine;
-  const tc = numOrNull(timeRef);
+  const tc = plannedContactSecs(method, recipeId) || numOrNull(timeRef);
+  const kc = pooled ? contactK().k : 0;
   const pts = use.map(r => { const um = brewUm(r);
-    const t = numOrNull(r.temp), c = numOrNull(r.time);
-    const x = um - (t !== null && tRef !== null ? SS.K * (t - tRef) : 0) - (pooled && c > 0 && tc > 0 ? SS.KC * Math.log2(c / tc) : 0);
+    const t = numOrNull(r.temp), c = pooled ? plannedContactSecs(method, r.recipeId || null) : null;
+    const x = um - (t !== null && tRef !== null ? SS.K * (t - tRef) : 0) - (pooled && c > 0 && tc > 0 ? kc * Math.log2(c / tc) : 0);
     return { r, um, x, ex: r.extraction, grade: r.extGrade, w: r.extUnsure ? 0.5 : 1 }; });
   if (pts.length < 2) return null;
   const otherRecipes = pooled && new Set(use.map(r => r.recipeId || null)).size > 1;
@@ -1857,7 +1859,53 @@ function sweetSpot(coffeeId, method, tRef, recipeId, timeRef) {
     aim = coarsestOver.x + (finestUnder.x - coarsestOver.x) * wt(finestUnder) / (wt(finestUnder) + wt(coarsestOver));
   }
   const sure = (bracket && finestUnder.w === 1 && coarsestOver.w === 1 && finestUnder.x - coarsestOver.x <= 2.5 * nudgeMicrons(method))   // a "Not sure" call can't make it sure || (goods.length >= 2 && Math.max(...goods.map(p => p.x)) - Math.min(...goods.map(p => p.x)) <= 2 * nudgeMicrons(method));
-  return { pts, mean, aim, lo50: bracket ? coarsestOver.x : q(0.25), hi50: bracket ? finestUnder.x : q(0.75), bracket, overlap, finestUnder, coarsestOver, goods, sure, mixedTemps: new Set(pts.map(p => numOrNull(p.r.temp))).size > 1, pooled: otherRecipes, recipeId: recipeId || null };
+  return { pts, mean, aim, lo50: bracket ? coarsestOver.x : q(0.25), hi50: bracket ? finestUnder.x : q(0.75), bracket, overlap, finestUnder, coarsestOver, goods, sure, mixedTemps: new Set(pts.map(p => numOrNull(p.r.temp))).size > 1, pooled: otherRecipes, recipeId: recipeId || null, contact: pooled ? contactK() : null };
+}
+// A recipe's planned contact time in seconds: when its steps say to press, release or plunge.
+// Recipes without such a step (pour-overs) use the typical length of your brews of it: one figure per recipe either way.
+const PRESS_RE = /\b(press(?!ure)|plunge(?!r)|release|place\b.*\bon\b)/i;   // "Press slowly", "Place on your mug"; not "Insert plunger"
+const IMMERSION = ['AeroPress', 'Steep & Release', 'French Press', 'Cold Brew'];
+let contactSecsMemo = null;   // per task, like the brew index: one look-up per recipe, never stale
+function plannedContactSecs(method, recipeId) {
+  const key = method + '|' + (recipeId || '');
+  if (!contactSecsMemo) { contactSecsMemo = new Map(); queueMicrotask(() => { contactSecsMemo = null; }); }
+  if (!contactSecsMemo.has(key)) contactSecsMemo.set(key, plannedContactSecsNow(method, recipeId));
+  return contactSecsMemo.get(key);
+}
+function plannedContactSecsNow(method, recipeId) {
+  const rec = recipeId ? getAllRecipesForMethod(method).find(x => x.id === recipeId) : null;
+  if (rec && Array.isArray(rec.steps) && IMMERSION.includes(method)) {
+    for (const st of rec.steps) {
+      const m = String(st).match(/^~?\s*(\d{1,2}):(\d{2})\s*[—–-]\s*(.*)$/);
+      if (m && PRESS_RE.test(m[3]) && (+m[1] * 60 + +m[2]) > 0) return +m[1] * 60 + +m[2];
+    }
+  }
+  return recipeTypicalSecs(method, recipeId);
+}
+// How much contact time matters, learned from coffees you've brewed with two recipes of different contact times.
+// Each such pair compares the two recipes' own sweet spots; with 4 or more, your figure replaces the 50µm starting estimate
+// (pulled gently towards it while there are few).
+let contactCache = null;
+function contactK() {
+  if (contactCache && contactCache.of === state.recipes && contactCache.len === state.recipes.length) return contactCache.res;
+  const res = { k: SS.KC, n: 0, learned: false };
+  contactCache = { of: state.recipes, len: state.recipes.length, res };   // set first: sweetSpot below never pools, but be safe
+  let sxy = 0, sxx = 0;
+  state.coffees.forEach(c => {
+    const byMethod = {};
+    brewsFor(c.id).forEach(r => { if (r.extraction && brewUm(r) !== null) ((byMethod[r.method] ||= {})[r.recipeId || ''] ||= []).push(r); });
+    Object.entries(byMethod).forEach(([method, recs]) => {
+      const ids = Object.keys(recs).filter(id => recs[id].length >= 2);
+      const spots = ids.map(id => { const rid = id || null, ss = sweetSpot(c.id, method, 93, rid, null), ct = plannedContactSecs(method, rid);
+        return ss && !ss.pooled && ct > 0 && (ss.bracket || ss.goods.length) ? { mean: ss.mean, ct } : null; }).filter(Boolean);
+      for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) {
+        const dl = Math.log2(spots[i].ct / spots[j].ct); if (Math.abs(dl) < 0.1) continue;
+        sxy += (spots[i].mean - spots[j].mean) * dl; sxx += dl * dl; res.n++;
+      }
+    });
+  });
+  if (res.n >= 4) { const lam = 0.5; res.k = Math.max(0, Math.min(200, (sxy + lam * SS.KC) / (sxx + lam))); res.learned = true; }
+  return res;
 }
 // Setting on grinder g for a µm figure, unrounded (for drawing) or snapped to the slider's steps
 function umToSettingRaw(g, um) { const sc = grinderScale(g); return sc ? sc.s0 + (um - sc.um0) / sc.per : null; }
@@ -1904,7 +1952,8 @@ function sweetSpotHtml(ss, g, tryVal, tRef, cfName, method, last) {
     const gs = ss.goods.map(p => +p.r.grind).filter(isFinite);
     why = gs.length ? `Your good brews were at ${[...new Set(gs)].sort((x, y) => x - y).join(', ')}. Try <b>${tryVal}</b>.` : `Try <b>${tryVal}</b>.`;
   }
-  if (ss.pooled) why += ` Includes your other ${escHtml(method)} recipes, allowing for their contact time and temperature.`;
+  if (ss.pooled) why += ` Includes your other ${escHtml(method)} recipes, allowing for their contact time and temperature`
+    + (ss.contact && ss.contact.learned ? ` (contact time: about ${Math.round(ss.contact.k)}µm per doubling, learned from ${ss.contact.n} of your recipe comparisons).` : '.');
   else if (ss.mixedTemps) why += ` Brews at other temperatures are allowed for (1°C ≈ 15µm).`;
   return `<div class="ss-card" id="plan-sweetspot">
     <div class="ss-top"><span class="ss-title">Sweet spot · ${escHtml(cfName)}, ${ss.recipeId && !ss.pooled ? brewRecipeLabel({ method, recipeId: ss.recipeId }) : escHtml(method)}</span><span class="ss-conf ${ss.sure ? 'sure' : 'learning'}">${ss.sure ? 'Fairly sure' : 'Still learning'}</span></div>

@@ -1363,7 +1363,10 @@ No visible changes — two structural changes behind the scenes.
 - Hotter water counts as a slightly finer grind (about 15µm per °C), so brews at different temperatures still help
 - If the last brew was good, it suggests repeating it. If your other brews point elsewhere, it says so
 - **One sweet spot for each recipe.** A recipe gets its own sweet spot once it has two brews with a result, and the card names it, e.g. "Hoffmann · Ultimate AeroPress". Until then, its brews are pooled with your other recipes for that method
-- **Contact time:** when recipes are pooled, a longer brew counts as a slightly finer grind (about 50µm for each doubling of the time). A 3:15 Hoffmann AeroPress and a 4:45 2:2 AeroPress can then learn from each other. The 50µm is a starting estimate; your brews so far change grind and time together too much to measure it
+- **Contact time:** when recipes are pooled, a recipe with a longer steep counts as a slightly finer grind. A 2:30 Hoffmann AeroPress and a 4:00 2:2 AeroPress can then learn from each other
+  - Contact time belongs to the recipe: it's the time the recipe's steps say to press or release (e.g. "2:30 — Press slowly"). It is never the timer reading, which follows the grind because finer coffee presses slower. Within one recipe it changes nothing
+  - It starts at about 50µm for each doubling of the steep. Once you've brewed at least 4 coffees with two recipes that each have a sweet spot, the app works out your own figure from them and the card says so, e.g. "about 35µm per doubling, learned from 5 of your recipe comparisons"
+  - Pour-overs, and recipes without a press or release step, use the usual length of your brews of that recipe: one figure for the recipe, not one per brew
 - **Sweet spot in Log Brew:** for a coffee you've brewed before, a line above the grind shows the sweet spot for the recipe you've picked, e.g. "Sweet spot 9.3 · between 9 and 9.5 · Fairly sure", with **Use 9.3** to fill in the grind. If your last brew was good it says "Last brew good at 9.5 · repeat it". It follows the **Suggested start** setting and doesn't show when editing or repeating a brew
 - Behind it is a small probability model of where each coffee's sweet spot is, run on the phone. Its settings were tuned on a real 80-brew history
 
