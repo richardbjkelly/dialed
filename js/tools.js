@@ -1037,6 +1037,7 @@ function slideBrew(kind, val) {
 }));
 
 function updateGrindMicrons() {
+  if (typeof syncSweetUse === 'function') syncSweetUse();
   syncBrewSliders();
   const el = document.getElementById('r-grind-um'); if (!el) return;
   const g = selectedGrinder(), val = document.getElementById('r-grind').value;
@@ -1150,10 +1151,58 @@ function computeSuggestion(cfId, method) {
   return res;
 }
 
+// Log Brew for a coffee you've brewed before: the sweet spot and the setting to try, from your last brew of it
+let brewSweetTry = null;
+function brewSweetSpotHtml() {
+  brewSweetTry = null;
+  const method = state.selectedMethod, rid = state.selectedRecipeId || null, g = selectedGrinder();
+  const mine = brewsFor(state.selectedCoffeeId).filter(r => r.method === method).sort((a, b) => tsOf(b) - tsOf(a));
+  const last = mine.find(r => (r.recipeId || null) === rid) || mine[0];
+  if (!last || !g || last.grinderId !== g.id || !grinderScale(g) || numOrNull(last.grind) === null) return '';
+  const temp = numOrNull(last.temp), timeRef = (last.recipeId || null) === rid ? last.time : recipeTypicalSecs(method, rid);
+  const ss = sweetSpot(state.selectedCoffeeId, method, temp, rid, timeRef); if (!ss) return '';
+  const gs = planGrindStep(g, method, last.grind), base = +last.grind;
+  let v;
+  if (ss.bracket && last.extraction !== 'good') v = bracketAim(ss, g, gs);
+  else if (last.extraction === 'good' || !last.extraction) v = base;
+  else { const n = gradedNudge(planGrindNudge(g, method, last.grind), last.extGrade, gs) || gs; v = roundTo(last.extraction === 'under' ? base - n : base + n, gs); }
+  const sc = grinderScale(g); v = Math.min(sc.s1, Math.max(sc.s0, v));
+  if ((last.recipeId || null) !== rid && !ss.bracket) return '';   // a different recipe with no bracket: nothing solid to say yet
+  brewSweetTry = String(v);
+  const cur = (document.getElementById('r-grind')?.value || '').trim();
+  let txt;
+  if (last.extraction === 'good' && !ss.bracket) txt = `<span class="bss-k">Last brew good</span> at <b>${v}</b> · repeat it`;
+  else {
+    const eq = p => ss.pooled ? String(roundTo(umToSettingRaw(g, p.x), gs)) : escHtml(p.r.grind);   // pooled: in this recipe's terms
+    const side = ss.bracket ? ` · between ${eq(ss.coarsestOver)} and ${eq(ss.finestUnder)}`
+      : ss.finestUnder && !ss.goods.length && !ss.coarsestOver ? ` · finer than ${eq(ss.finestUnder)}`
+      : ss.coarsestOver && !ss.goods.length && !ss.finestUnder ? ` · coarser than ${eq(ss.coarsestOver)}` : '';
+    txt = `<span class="bss-k">Sweet spot</span> <b>${v}</b>${side} · <span class="ss-conf ${ss.sure ? 'sure' : 'learning'}">${ss.sure ? 'Fairly sure' : 'Still learning'}</span>`;
+  }
+  return `<div class="bss">
+    <div class="bss-txt">${txt}</div>
+    ${cur !== '' && +cur === v ? '<span class="bss-done">✓ Set</span>' : `<button type="button" class="bss-use" data-on-click="useSweetSpot()">Use ${v}</button>`}
+  </div>`;
+}
+function syncSweetUse() {   // the Use button turns into ✓ Set when the grind matches, and back if it's moved
+  const box = document.querySelector('#brew-suggestion .bss'); if (!box || brewSweetTry === null) return;
+  const cur = (document.getElementById('r-grind')?.value || '').trim(), set = cur !== '' && +cur === +brewSweetTry;
+  const btn = box.querySelector('.bss-use'), done = box.querySelector('.bss-done');
+  if (set && btn) btn.outerHTML = '<span class="bss-done">✓ Set</span>';
+  else if (!set && done) done.outerHTML = `<button type="button" class="bss-use" data-on-click="useSweetSpot()">Use ${brewSweetTry}</button>`;
+}
+function useSweetSpot() {
+  if (brewSweetTry === null) return;
+  const el = document.getElementById('r-grind'); el.value = brewSweetTry;
+  updateGrindMicrons(); try { syncBrewSliders(); } catch(e) {}
+  showToast('Grind set to the sweet spot: ' + brewSweetTry);
+}
+
 let suggestionSuppressed = false, lastSuggestion = null;
 function renderBrewSuggestion() {
   const el = document.getElementById('brew-suggestion'); if (!el) return;
   const editing = !!document.getElementById('r-edit-id')?.value;
+  if (appSettings.suggestedStart !== false && !suggestionSuppressed && !editing && state.selectedCoffeeId && brewsFor(state.selectedCoffeeId).length) { el.innerHTML = brewSweetSpotHtml(); lastSuggestion = null; return; }
   if (appSettings.suggestedStart === false || suggestionSuppressed || editing || !state.selectedCoffeeId || brewsFor(state.selectedCoffeeId).length) { el.innerHTML = ''; lastSuggestion = null; return; }
   const method = state.selectedMethod;
   const cf = state.coffees.find(c => c.id === state.selectedCoffeeId);
@@ -1745,8 +1794,12 @@ function roundTo(v, step) { const d = step < 1 ? String(step).split('.')[1].leng
 // Each result is an uncertain clue about the sweet spot's position: under means the grind was coarser than it,
 // over means finer, good means close. "Slightly" and "very" say how far, "Not sure" makes a clue count half.
 // Hotter water extracts more, so 1°C counts as about 15µm finer (fitted to real brews; a rough figure).
+// Longer contact time extracts more too: each doubling counts as about 50µm finer. This lets two recipes for the same
+// method share what they've learned, e.g. a 3-minute and a 5-minute AeroPress (a prior, not yet confirmed by data).
+// Each recipe gets its own sweet spot once it has two brews with a result; until then its brews are pooled with the
+// method's other recipes, allowing for contact time and temperature.
 // Runs on the phone; tested against a real brew history in v3.65.
-const SS = { K: 15, W: 50, SIG: 40, PRIOR_SD: 150, VERY: 3 };   // best fit on a real 80-brew history
+const SS = { K: 15, KC: 50, W: 50, SIG: 40, PRIOR_SD: 150, VERY: 3 };   // K, W, SIG: best fit on a real 80-brew history
 function ssPhi(z) {   // standard normal CDF
   const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2);
   const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
@@ -1765,12 +1818,19 @@ function ssLik(label, grade, d) {   // d = how much coarser than the sweet spot 
   return Math.max(1e-6, grade === 'slight' ? po - ssPhi((-d - VERY * W) / SIG) : grade === 'very' ? ssPhi((-d - VERY * W) / SIG) : po);
 }
 // tRef: the temperature the answer is given for (the last brew's). Returns null with fewer than 2 brews with a result.
-function sweetSpot(coffeeId, method, tRef) {
-  const all = brewsFor(coffeeId).filter(r => r.method === method && r.extraction);
-  const pts = all.map(r => { const um = brewUm(r); if (um === null) return null;
-    const t = numOrNull(r.temp), x = um - (t !== null && tRef !== null ? SS.K * (t - tRef) : 0);
-    return { r, um, x, ex: r.extraction, grade: r.extGrade, w: r.extUnsure ? 0.5 : 1 }; }).filter(Boolean);
+// recipeId: the recipe planned (own sweet spot once it has 2 brews); timeRef: its contact time in seconds
+function sweetSpot(coffeeId, method, tRef, recipeId, timeRef) {
+  const all = brewsFor(coffeeId).filter(r => r.method === method && r.extraction && brewUm(r) !== null);
+  const mine = all.filter(r => (r.recipeId || null) === (recipeId === undefined ? (r.recipeId || null) : (recipeId || null)));
+  const pooled = mine.length < 2;
+  const use = pooled ? all : mine;
+  const tc = numOrNull(timeRef);
+  const pts = use.map(r => { const um = brewUm(r);
+    const t = numOrNull(r.temp), c = numOrNull(r.time);
+    const x = um - (t !== null && tRef !== null ? SS.K * (t - tRef) : 0) - (pooled && c > 0 && tc > 0 ? SS.KC * Math.log2(c / tc) : 0);
+    return { r, um, x, ex: r.extraction, grade: r.extGrade, w: r.extUnsure ? 0.5 : 1 }; });
   if (pts.length < 2) return null;
+  const otherRecipes = pooled && new Set(use.map(r => r.recipeId || null)).size > 1;
   // Starting guess: this method's good brews of other coffees, else the general rule for this coffee
   const others = state.recipes.filter(r => r.method === method && r.coffeeId !== coffeeId && r.extraction === 'good').map(brewUm).filter(v => v !== null);
   const cf = state.coffees.find(c => c.id === coffeeId);
@@ -1797,7 +1857,7 @@ function sweetSpot(coffeeId, method, tRef) {
     aim = coarsestOver.x + (finestUnder.x - coarsestOver.x) * wt(finestUnder) / (wt(finestUnder) + wt(coarsestOver));
   }
   const sure = (bracket && finestUnder.w === 1 && coarsestOver.w === 1 && finestUnder.x - coarsestOver.x <= 2.5 * nudgeMicrons(method))   // a "Not sure" call can't make it sure || (goods.length >= 2 && Math.max(...goods.map(p => p.x)) - Math.min(...goods.map(p => p.x)) <= 2 * nudgeMicrons(method));
-  return { pts, mean, aim, lo50: bracket ? coarsestOver.x : q(0.25), hi50: bracket ? finestUnder.x : q(0.75), bracket, overlap, finestUnder, coarsestOver, goods, sure, mixedTemps: new Set(pts.map(p => numOrNull(p.r.temp))).size > 1 };
+  return { pts, mean, aim, lo50: bracket ? coarsestOver.x : q(0.25), hi50: bracket ? finestUnder.x : q(0.75), bracket, overlap, finestUnder, coarsestOver, goods, sure, mixedTemps: new Set(pts.map(p => numOrNull(p.r.temp))).size > 1, pooled: otherRecipes, recipeId: recipeId || null };
 }
 // Setting on grinder g for a µm figure, unrounded (for drawing) or snapped to the slider's steps
 function umToSettingRaw(g, um) { const sc = grinderScale(g); return sc ? sc.s0 + (um - sc.um0) / sc.per : null; }
@@ -1816,7 +1876,10 @@ function sweetSpotHtml(ss, g, tryVal, tRef, cfName, method, last) {
   const dots = ss.pts.map(p => { const v = set(p.x), k = Math.round(v * 20); const n = seen[k] = (seen[k] || 0) + 1;
     return `<div class="ss-dot ${p.ex[0]}${p.r.extUnsure ? ' unsure' : ''}" style="left:${pos(v)};top:${11 - (n - 1) * 9}px" title="${escHtml(p.r.grind || '')} ${extLabel(p.r)}"></div>`; }).join('');
   const lowSet = fmt(Math.min(zl, zh)), highSet = fmt(Math.max(zl, zh));
-  const range = lowSet === highSet ? `around ${lowSet}` : `likely between ${lowSet} and ${highSet}`;
+  // With results on one side only, say which side rather than quote the model's rough range
+  const oneSide = !ss.bracket && !ss.overlap && !ss.goods.length;
+  const range = oneSide && ss.finestUnder ? `likely finer than ${escHtml(ss.finestUnder.r.grind)}` : oneSide && ss.coarsestOver ? `likely coarser than ${escHtml(ss.coarsestOver.r.grind)}`
+    : lowSet === highSet ? `around ${lowSet}` : `likely between ${lowSet} and ${highSet}`;
   const t = tRef !== null ? ` at ${tRef}°C` : '';
   let why;
   const lastGood = last && last.extraction === 'good';
@@ -1830,7 +1893,7 @@ function sweetSpotHtml(ss, g, tryVal, tRef, cfName, method, last) {
     const mid = (+U.r.grind + +O.r.grind) / 2;
     const nearer = wU > wO ? `, nearer ${gU}` : wO > wU ? `, nearer ${gO}` : '';
     why = `${gU} was ${extLabel(U.r).replace(' ?', '')} and ${gO} was ${extLabel(O.r).replace(' ?', '')}, so the sweet spot is between them${nearer}.`
-      + (!nearer && sameG && isFinite(mid) && Math.abs(mid - tryVal) > 1e-6 ? ` Halfway is ${roundTo(mid, 0.01)}, so try <b>${tryVal}</b>.` : ` Try <b>${tryVal}</b>.`);
+      + (!nearer && sameG && !ss.pooled && isFinite(mid) && Math.abs(mid - tryVal) > 1e-6 ? ` Halfway is ${roundTo(mid, 0.01)}, so try <b>${tryVal}</b>.` : ` Try <b>${tryVal}</b>.`);
   } else if (ss.overlap) {
     why = `Your results overlap (under at ${gU}, over at ${gO}), so it isn't clear yet. Try <b>${tryVal}</b> and see. Changing one thing at a time helps.`;
   } else if (ss.finestUnder && !ss.goods.length) {
@@ -1841,14 +1904,38 @@ function sweetSpotHtml(ss, g, tryVal, tRef, cfName, method, last) {
     const gs = ss.goods.map(p => +p.r.grind).filter(isFinite);
     why = gs.length ? `Your good brews were at ${[...new Set(gs)].sort((x, y) => x - y).join(', ')}. Try <b>${tryVal}</b>.` : `Try <b>${tryVal}</b>.`;
   }
-  if (ss.mixedTemps) why += ` Brews at other temperatures are allowed for (1°C ≈ 15µm).`;
+  if (ss.pooled) why += ` Includes your other ${escHtml(method)} recipes, allowing for their contact time and temperature.`;
+  else if (ss.mixedTemps) why += ` Brews at other temperatures are allowed for (1°C ≈ 15µm).`;
   return `<div class="ss-card" id="plan-sweetspot">
-    <div class="ss-top"><span class="ss-title">Sweet spot · ${escHtml(cfName)}, ${escHtml(method)}</span><span class="ss-conf ${ss.sure ? 'sure' : 'learning'}">${ss.sure ? 'Fairly sure' : 'Still learning'}</span></div>
+    <div class="ss-top"><span class="ss-title">Sweet spot · ${escHtml(cfName)}, ${ss.recipeId && !ss.pooled ? brewRecipeLabel({ method, recipeId: ss.recipeId }) : escHtml(method)}</span><span class="ss-conf ${ss.sure ? 'sure' : 'learning'}">${ss.sure ? 'Fairly sure' : 'Still learning'}</span></div>
     <div class="ss-big">${tryVal} <span>${lastGood ? 'repeat · estimate ' + range.replace('likely ', '') : range}${t}</span></div>
     <div class="ss-bar" aria-hidden="true"><div class="ss-line"></div><div class="ss-zone" style="left:${pos(Math.min(zl, zh))};width:calc(${pos(Math.max(zl, zh))} - ${pos(Math.min(zl, zh))})"></div>${dots}<div class="ss-pin" style="left:${pos(tryVal)}"></div></div>
     <div class="ss-ends"><span>${fmt(a)} · finer</span><span>coarser · ${fmt(b)}</span></div>
     <div class="ss-key"><span><i style="background:#4a7ad0"></i>under</span><span><i style="background:#3D9468"></i>good</span><span><i style="background:#C0503C"></i>over</span><span><i style="background:rgba(61,148,104,.4)"></i>likely sweet spot</span></div>
     <div class="ss-why">${why}</div></div>`;
+}
+
+// Step size after a graded result: "slightly" half a step (at least one), "very" twice
+function gradedNudge(nudge, grade, gs) {
+  if (!nudge) return nudge;
+  if (grade === 'slight') return roundTo(Math.max(gs, Math.round(nudge / 2 / gs) * gs), gs);
+  if (grade === 'very') return roundTo(nudge * 2, gs);
+  return nudge;
+}
+// Between a brew that was under and one that was over: the setting to try, never one that was off
+function bracketAim(ss, g, gs) {
+  const lo = umToSettingRaw(g, ss.coarsestOver.x), hi = umToSettingRaw(g, ss.finestUnder.x);
+  let v = roundTo(Math.round(umToSettingRaw(g, ss.aim) / gs) * gs, gs);   // finer than the slider's snap: a considered aim
+  if (hi - lo > 2 * gs - 1e-9) v = Math.min(roundTo(hi - gs, gs), Math.max(roundTo(lo + gs, gs), v));
+  return v;
+}
+// Typical contact time for a recipe: your own brews of it, else the recipe's stated total time
+function recipeTypicalSecs(method, recipeId) {
+  const ts = state.recipes.filter(r => r.method === method && (r.recipeId || null) === (recipeId || null)).map(r => numOrNull(r.time)).filter(t => t > 0).sort((a, b) => a - b);
+  if (ts.length) return ts[Math.floor(ts.length / 2)];
+  const rec = recipeId ? getAllRecipesForMethod(method).find(x => x.id === recipeId) : null;
+  const tt = rec && /^(\d{1,2}):(\d{2})$/.exec(String(rec.totalTime || ''));
+  return tt ? +tt[1] * 60 + +tt[2] : null;
 }
 
 function openPlanNext(brewId, brewObj) {
@@ -1877,21 +1964,18 @@ function openPlanNext(brewId, brewObj) {
   document.getElementById('plan-temp-block').style.display = r.method === 'Cold Brew' ? 'none' : '';
   if (temp !== null) planDraft.temp = Math.min(100, Math.max(80, temp));
   // A graded result sizes the step: "slightly" half a step, "very" twice
-  planDraft.grindNudge = planDraft.grindNudge && r.extGrade === 'slight' ? roundTo(Math.max(gs, Math.round(planDraft.grindNudge / 2 / gs) * gs), gs)
-    : planDraft.grindNudge && r.extGrade === 'very' ? roundTo(planDraft.grindNudge * 2, gs) : planDraft.grindNudge;
+  planDraft.grindNudge = gradedNudge(planDraft.grindNudge, r.extGrade, gs);
   setPlanDir('grind', r.extraction==='under' ? 'finer' : r.extraction==='over' ? 'coarser' : 'same');
   setPlanDir('temp', 'same');
   // Sweet spot: with brews either side of it, start the slider there instead
   const ssEl = document.getElementById('plan-sweetspot'); if (ssEl) ssEl.remove();
   document.getElementById('plan-tip').hidden = false;
   if (grind !== null && grinder && grinderScale(grinder)) {
-    const ss = sweetSpot(r.coffeeId, r.method, temp);
+    const ss = sweetSpot(r.coffeeId, r.method, temp, r.recipeId || null, r.time);
     if (ss) {
       if (ss.bracket && r.extraction !== 'good') {
-        const rg = planGrindRange(planDraft), lo = umToSettingRaw(grinder, ss.coarsestOver.x), hi = umToSettingRaw(grinder, ss.finestUnder.x);
-        let v = roundTo(Math.round(umToSettingRaw(grinder, ss.aim) / gs) * gs, gs);   // finer than the slider's snap: this is a considered aim
-        if (hi - lo > 2 * gs - 1e-9) v = Math.min(roundTo(hi - gs, gs), Math.max(roundTo(lo + gs, gs), v));   // never repeat a setting that was off
-        planDraft.grind = Math.min(rg.hi, Math.max(rg.lo, v));
+        const rg = planGrindRange(planDraft);
+        planDraft.grind = Math.min(rg.hi, Math.max(rg.lo, bracketAim(ss, grinder, gs)));
         planDraft.grindDir = planDraft.grind < grind ? 'finer' : planDraft.grind > grind ? 'coarser' : 'same';
         syncPlanChips('grind'); renderPlanValues();
       }

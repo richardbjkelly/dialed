@@ -1162,3 +1162,13 @@
   .ss-key { display:flex; gap:12px; font-size:10px; color:var(--text-muted); margin-top:8px; flex-wrap:wrap; }
   .ss-key i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:4px; }
   .ss-why { font-size:12px; line-height:1.5; margin-top:8px; color:var(--text); }
+  /* Sweet spot line in Log Brew */
+  .bss { display:flex; align-items:center; gap:10px; margin:-8px 0 18px; padding:9px 12px; border-radius:12px; border:1px solid var(--border); background:rgba(61,148,104,.06); font-size:12px; color:var(--text); }
+  body.dark-mode .bss { border-color:var(--dm-border); background:rgba(108,196,151,.07); }
+  .bss-txt { flex:1; min-width:0; line-height:1.6; }
+  .bss-k { font-size:10px; letter-spacing:1px; text-transform:uppercase; opacity:.75; }
+  .bss .ss-conf { font-size:10px; padding:1px 7px; }
+  .bss-use { flex-shrink:0; min-height:36px; padding:6px 12px; border-radius:var(--radius-sm); border:1.5px solid var(--espresso); background:var(--espresso); color:#FAFAF7; font-family:var(--font-text); font-size:12px; cursor:pointer; }
+  body.dark-mode .bss-use { background:var(--crema); border-color:var(--crema); color:#fff; }
+  .bss-done { flex-shrink:0; font-size:12px; color:#2f7d55; font-weight:600; }
+  body.dark-mode .bss-done { color:#6cc497; }
