@@ -1183,3 +1183,18 @@
   .css-val b { font-size:18px; color:var(--text); font-weight:600; }
   .css-main .ss-conf { display:inline-block; margin-top:5px; font-size:10px; }
   .css-plan { flex-shrink:0; padding:9px 12px; font-size:11px; }
+
+  /* Inconsistent results note and track record (v3.66) */
+  .ss-conflict { margin-top:8px; }
+  .ss-track { margin-top:10px; padding-top:9px; border-top:1px solid var(--border); font-size:12px; line-height:1.5; color:var(--text); }
+  body.dark-mode .ss-track { border-top-color:var(--dm-border); }
+  #r-same-check { margin-top:10px; }
+  .tr-card { padding:14px 16px; }
+  .tr-head { font-size:13px; line-height:1.5; }
+  .tr-row { margin:10px 0 4px; }
+  .tr-top { display:flex; justify-content:space-between; gap:8px; font-size:12px; }
+  .tr-bar { height:8px; border-radius:4px; background:var(--border); margin-top:5px; overflow:hidden; }
+  body.dark-mode .tr-bar { background:var(--dm-border); }
+  .tr-fill { height:100%; border-radius:4px; }
+  .tr-fill.fol { background:#3D9468; } .tr-fill.own { background:#9a8a6a; }
+  .tr-foot { font-size:11px; color:var(--text-muted); margin-top:10px; line-height:1.5; }

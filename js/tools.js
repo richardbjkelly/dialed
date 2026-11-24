@@ -789,6 +789,7 @@ function tasteLean(t) {
 }
 const extWords = (dir, grade) => dir === 'good' ? 'balanced' : (grade === 'very' ? 'very ' : grade === 'slight' ? 'slightly ' : '') + dir;
 function renderTasteCheck() {
+  renderSameCheck();
   const el = document.getElementById('r-taste-check'); if (!el) return;
   const lean = tasteLean(readTaste()), ex = state.selectedExtraction;
   if (!lean || !ex) { el.hidden = true; return; }
@@ -1870,13 +1871,14 @@ function sweetSpot(coffeeId, method, tRef, recipeId, timeRef) {
   const mine = all.filter(r => (r.recipeId || null) === (recipeId === undefined ? (r.recipeId || null) : (recipeId || null)));
   const pooled = mine.length < 2;
   const use = pooled ? all : mine;
+  const conflicts = conflictGroups(coffeeId, method), conflicted = new Set(conflicts.flat().map(r => r.id));
   const tc = plannedContactSecs(method, recipeId) || numOrNull(timeRef), rr = plannedRatio(method, recipeId);
   const kc = pooled ? contactK().k : 0;
   const pts = use.map(r => { const um = brewUm(r);
     const t = numOrNull(r.temp), c = pooled ? plannedContactSecs(method, r.recipeId || null) : null, q = pooled ? plannedRatio(method, r.recipeId || null) : null;
     const x = um - (t !== null && tRef !== null ? SS.K * (t - tRef) : 0) - (pooled && c > 0 && tc > 0 ? kc * Math.log2(c / tc) : 0)
       - (pooled && q > 0 && rr > 0 ? SS.KR * Math.log2(q / rr) : 0);
-    return { r, um, x, ex: r.extraction, grade: r.extGrade, w: r.extUnsure ? 0.5 : 1 }; });
+    return { r, um, x, ex: r.extraction, grade: r.extGrade, w: (r.extUnsure ? 0.5 : 1) * (conflicted.has(r.id) ? 0.5 : 1) }; });
   if (pts.length < 2) return null;
   const otherRecipes = pooled && new Set(use.map(r => r.recipeId || null)).size > 1;
   // Starting guess: this method's good brews of other coffees, else the general rule for this coffee
@@ -1905,7 +1907,7 @@ function sweetSpot(coffeeId, method, tRef, recipeId, timeRef) {
     aim = coarsestOver.x + (finestUnder.x - coarsestOver.x) * wt(finestUnder) / (wt(finestUnder) + wt(coarsestOver));
   }
   const sure = (bracket && finestUnder.w === 1 && coarsestOver.w === 1 && finestUnder.x - coarsestOver.x <= 2.5 * nudgeMicrons(method))   // a "Not sure" call can't make it sure || (goods.length >= 2 && Math.max(...goods.map(p => p.x)) - Math.min(...goods.map(p => p.x)) <= 2 * nudgeMicrons(method));
-  return { pts, mean, aim, lo50: bracket ? coarsestOver.x : q(0.25), hi50: bracket ? finestUnder.x : q(0.75), bracket, overlap, finestUnder, coarsestOver, goods, sure, mixedTemps: new Set(pts.map(p => numOrNull(p.r.temp))).size > 1, pooled: otherRecipes, recipeId: recipeId || null, contact: pooled ? contactK() : null };
+  return { pts, mean, aim, lo50: bracket ? coarsestOver.x : q(0.25), hi50: bracket ? finestUnder.x : q(0.75), bracket, overlap, finestUnder, coarsestOver, goods, sure, mixedTemps: new Set(pts.map(p => numOrNull(p.r.temp))).size > 1, pooled: otherRecipes, recipeId: recipeId || null, contact: pooled ? contactK() : null, conflicts: conflicts.filter(g => g.some(r => use.includes(r))) };
 }
 // A recipe's planned contact time in seconds: when its steps say to press, release or plunge.
 // Recipes without such a step (pour-overs) use the typical length of your brews of it: one figure per recipe either way.
@@ -1968,8 +1970,83 @@ function contactK() {
   if (res.n >= 4) { const lam = 0.5; res.k = Math.max(0, Math.min(200, (sxy + lam * SS.KC) / (sxx + lam))); res.learned = true; }
   return res;
 }
+// ---- Same settings, different result ----
+// Brews of one coffee with the same method, recipe, grinder, grind and temperature that were scored differently.
+// Something else changed (pour, water, how it tasted that day), so the sweet spot counts them for less.
+const sameKey = r => [r.coffeeId, r.method, r.recipeId || '', r.grinderId || '', numOrNull(r.grind), numOrNull(r.temp)].join('|');
+function conflictGroups(coffeeId, method) {
+  const by = new Map();
+  brewsFor(coffeeId).filter(r => r.method === method && r.extraction && numOrNull(r.grind) !== null).forEach(r => {
+    const k = sameKey(r); if (!by.has(k)) by.set(k, []); by.get(k).push(r); });
+  return [...by.values()].filter(g => new Set(g.map(r => r.extraction)).size > 1).map(g => g.sort((a, b) => tsOf(a) - tsOf(b)));
+}
+function dayWord(ts) {
+  const d = new Date(ts), now = new Date(), dn = n => Math.round(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) / 864e5);
+  const diff = dn(now) - dn(d);
+  if (diff <= 0) return 'today';
+  if (diff === 1) return 'yesterday';
+  if (diff < 7) return 'on ' + d.toLocaleDateString('en-GB', { weekday: 'long' });
+  return 'on ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+const resultWord = r => r.extraction === 'good' ? 'good' : extWords(r.extraction, r.extGrade);
+function conflictNoteHtml(groups) {
+  if (!groups.length) return '';
+  const g = groups.reduce((a, b) => tsOf(b[b.length - 1]) > tsOf(a[a.length - 1]) ? b : a);
+  const two = g.slice(-2), changed = two[0].extraction !== two[1].extraction ? two : [g.find(r => r.extraction !== two[1].extraction), two[1]];
+  return `<div class="xg-hint warn ss-conflict">${escHtml(g[0].grind)} gave different results: <b>${resultWord(changed[0])}</b> ${dayWord(tsOf(changed[0]))}, <b>${resultWord(changed[1])}</b> ${dayWord(tsOf(changed[1]))}. Something else may have changed (pour, water, how it tasted on the day), so ${g.length === 2 ? 'those two brews count' : `those ${g.length} brews count`} for less.</div>`;
+}
+// While scoring: the same settings were scored differently before
+function renderSameCheck() {
+  const el = document.getElementById('r-same-check'); if (!el) return;
+  const ex = state.selectedExtraction, editId = document.getElementById('r-edit-id')?.value || '';
+  const editing = editId ? state.recipes.find(r => r.id === editId) : null;
+  const probe = editing ? { ...editing, grind: document.getElementById('r-grind')?.value, temp: document.getElementById('r-temp')?.value }
+    : { coffeeId: state.selectedCoffeeId, method: state.selectedMethod, recipeId: state.selectedRecipeId, grinderId: state.selectedGrinderId,
+        grind: document.getElementById('r-grind')?.value, temp: document.getElementById('r-temp')?.value };
+  if (!ex || !probe.coffeeId || numOrNull(probe.grind) === null) { el.hidden = true; return; }
+  const k = sameKey(probe);
+  const prev = brewsFor(probe.coffeeId).filter(r => r.id !== editId && r.extraction && sameKey(r) === k).sort((a, b) => tsOf(b) - tsOf(a))[0];
+  if (!prev || prev.extraction === ex) { el.hidden = true; return; }
+  const rec = probe.recipeId ? getAllRecipesForMethod(probe.method).find(x => x.id === probe.recipeId) : null;
+  const what = [escHtml(String(probe.grind).trim()), numOrNull(probe.temp) !== null ? numOrNull(probe.temp) + '°C' : '', rec ? escHtml(rec.custom ? rec.name : String(rec.author || rec.name).split(/[ —-]/).pop()) : ''].filter(Boolean).join(', ');
+  const day = dayWord(tsOf(prev));
+  el.hidden = false;
+  el.innerHTML = `Same settings as ${day === 'today' ? 'earlier today' : day.replace(/^on /, '')} (${what}), which you scored <b>${resultWord(prev)}</b>. Different result this time: worth a note on what changed?`;
+}
+
+// ---- Track record of suggestions ----
+// Brews that recorded a suggestion (a plan in Up next, or the Log Brew sweet spot) and have been scored
+function trackRecord(coffeeId) {
+  const out = { fol: { n: 0, good: 0 }, own: { n: 0, good: 0 }, plan: { n: 0, good: 0 }, sweet: { n: 0, good: 0 }, since: null };
+  (coffeeId ? brewsFor(coffeeId) : state.recipes).forEach(r => {
+    const sg = r.suggested; if (!sg || !r.extraction) return;
+    const good = r.extraction === 'good' ? 1 : 0, b = sg.followed ? out.fol : out.own;
+    b.n++; b.good += good;
+    if (sg.followed) { out[sg.src].n++; out[sg.src].good += good; }
+    const t = tsOf(r); if (!out.since || t < out.since) out.since = t;
+  });
+  return out;
+}
+const pct = (g, n) => n ? Math.round(g / n * 100) : 0;
+function renderSuggestInsights() {
+  const el = document.getElementById('suggest-insights'); if (!el) return;
+  const t = trackRecord(null);
+  if (t.fol.n + t.own.n < 3) { el.innerHTML = ''; return; }
+  const bar = (label, b, cls) => `<div class="tr-row"><div class="tr-top"><span>${label}</span><b>${b.n ? `${b.good} of ${b.n} · ${pct(b.good, b.n)}%` : 'none yet'}</b></div><div class="tr-bar"><div class="tr-fill ${cls}" style="width:${pct(b.good, b.n)}%"></div></div></div>`;
+  const parts = [t.plan.n ? `Plans ${t.plan.good} of ${t.plan.n}` : '', t.sweet.n ? `Log Brew sweet spot ${t.sweet.good} of ${t.sweet.n}` : ''].filter(Boolean).join(' · ');
+  el.innerHTML = `<div class="divider">Suggestions</div><div class="ss-card tr-card">
+    <div class="tr-head">How often brews came out <b>good</b>:</div>
+    ${bar('Following a suggestion', t.fol, 'fol')}${bar('Your own change', t.own, 'own')}
+    <div class="tr-foot">Counts brews since ${new Date(t.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} that had a sweet spot or plan to follow.${parts ? ' ' + parts + '.' : ''}</div></div>`;
+}
+
 // Setting on grinder g for a µm figure, unrounded (for drawing) or snapped to the slider's steps
 function umToSettingRaw(g, um) { const sc = grinderScale(g); return sc ? sc.s0 + (um - sc.um0) / sc.per : null; }
+function trackLineHtml(coffeeId) {
+  if (!coffeeId) return '';
+  const t = trackRecord(coffeeId);
+  return t.fol.n >= 2 ? `<div class="ss-track"><b>Track record</b> for this coffee: following the suggestion came out good <b>${t.fol.good} of ${t.fol.n}</b> times.</div>` : '';
+}
 function sweetSpotHtml(ss, g, tryVal, tRef, cfName, method, last) {
   const set = um => umToSettingRaw(g, um);
   const vals = [...ss.pts.map(p => set(p.x)), set(ss.lo50), set(ss.hi50), tryVal];
@@ -2022,7 +2099,7 @@ function sweetSpotHtml(ss, g, tryVal, tRef, cfName, method, last) {
     <div class="ss-bar" aria-hidden="true"><div class="ss-line"></div><div class="ss-zone" style="left:${pos(Math.min(zl, zh))};width:calc(${pos(Math.max(zl, zh))} - ${pos(Math.min(zl, zh))})"></div>${dots}<div class="ss-pin" style="left:${pos(tryVal)}"></div></div>
     <div class="ss-ends"><span>${fmt(a)} · finer</span><span>coarser · ${fmt(b)}</span></div>
     <div class="ss-key"><span><i style="background:#4a7ad0"></i>under</span><span><i style="background:#3D9468"></i>good</span><span><i style="background:#C0503C"></i>over</span><span><i style="background:rgba(61,148,104,.4)"></i>likely sweet spot</span></div>
-    <div class="ss-why">${why}</div></div>`;
+    <div class="ss-why">${why}</div>${conflictNoteHtml(ss.conflicts || [])}${trackLineHtml(last ? last.coffeeId : null)}</div>`;
 }
 
 // Step size after a graded result: "slightly" half a step (at least one), "very" twice

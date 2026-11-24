@@ -696,6 +696,7 @@ function setTrackerSort(key, btn) {
 function renderTracker() {
   renderStatsDashboard();
   try { renderWaterInsights(); } catch(e) {}
+  try { renderSuggestInsights(); } catch(e) {}
   const el = document.getElementById('tracker-list');
   const countEl = document.getElementById('tracker-count');
   if (!el) return;

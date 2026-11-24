@@ -1379,7 +1379,15 @@ No visible changes — two structural changes behind the scenes.
 ### Sweet spot
 - **Across grinders:** the sweet spot now carries over to a different grinder by particle size. Log Brew on another grinder shows the matching setting there, e.g. "Sweet spot 22 · Still learning · from your Timemore Sculptor 078S brews"
 - **Ratio:** when recipes are pooled, a recipe that uses more water per gram counts as a slightly finer grind (about 60µm for each doubling of the ratio). It's taken out before the app learns your contact-time figure. Like contact time, it comes from the recipe, not the brew
-- **Where the grind came from:** each new brew now records whether it came from a plan in Up next or the Log Brew sweet spot, what was suggested, and whether you used it. Nothing shows yet; this is groundwork for a track record of how often suggestions come out good
+- **Where the grind came from:** each new brew records whether it came from a plan in Up next or the Log Brew sweet spot, what was suggested, and whether you used it
+
+### Track record
+- **Insights → Suggestions:** how often brews came out good when you followed a suggestion, compared with your own changes, with plans and the Log Brew sweet spot counted separately. It appears once 3 brews with a suggestion have been scored
+- **Plan next:** the sweet-spot card shows "Track record for this coffee: following the suggestion came out good 3 of 4 times" once you've followed two suggestions for that coffee
+
+### Same settings, different result
+- When the same coffee, recipe, grinder, grind and temperature were scored differently, the sweet-spot card says so, e.g. "9.5 gave different results: good on Sunday, slightly under today". Those brews count half in the sweet spot, and a clash can't make it "Fairly sure"
+- While scoring, if you pick a different result from last time at the same settings, a note says "Same settings as Sunday (9.5, 90°C, Hoffmann), which you scored good. Different result this time: worth a note on what changed?" It's only a prompt
 
 ### Checked
 - Bug audit of v3.65: every handler is registered, and opening every screen, every coffee's sweet spot, Plan next for all 113 brews in a real history and Log Brew for every coffee, recipe and grinder gave no errors, no blank values and no failed requests. Re-saving brews without changes leaves them exactly as they were
