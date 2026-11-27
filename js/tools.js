@@ -2125,6 +2125,11 @@ function recipeTypicalSecs(method, recipeId) {
   return tt ? +tt[1] * 60 + +tt[2] : null;
 }
 
+// From the coffee library: plan the next brew from your most recent brew of that coffee
+function planFromCoffee(id) {
+  const last = brewsFor(id).sort((a, b) => tsOf(b) - tsOf(a))[0];
+  if (last) openPlanNext(last.id); else showToast('Log a brew of this coffee first');
+}
 function openPlanNext(brewId, brewObj) {
   const r = brewObj || state.recipes.find(x=>x.id===brewId); if (!r) return;
   const coffee = state.coffees.find(x=>x.id===r.coffeeId);

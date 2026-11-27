@@ -1392,6 +1392,13 @@ No visible changes — two structural changes behind the scenes.
 ### Checked
 - Bug audit of v3.65: every handler is registered, and opening every screen, every coffee's sweet spot, Plan next for all 113 brews in a real history and Log Brew for every coffee, recipe and grinder gave no errors, no blank values and no failed requests. Re-saving brews without changes leaves them exactly as they were
 
+---
+
+## v3.67
+*27 November 2026*
+
+- **Plan next from the coffee library:** a coffee's ⋯ menu (or a long press on its card) now starts with **Plan next**. It opens the Plan next brew sheet from your most recent brew of that coffee, and **Add to Up next** queues it. It's left out of the menu for coffees with no brews yet
+
 ## Pending / Roadmap
 - Rebuild the APK once to pick up the new cup icon
 - Opt-in pooled data + trained model (see feasibility notes): backend, consent, deletion, ICO registration
@@ -1409,4 +1416,4 @@ No visible changes — two structural changes behind the scenes.
 
 ---
 
-*Document maintained automatically. Last updated: v3.66*
+*Document maintained automatically. Last updated: v3.67*
