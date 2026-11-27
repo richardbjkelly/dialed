@@ -33,8 +33,8 @@ with sync_playwright() as p:
     ok('tile panel is 40% opaque', '0.4)' in bg, bg)
     # menu and sheet
     pg.evaluate("showEditOverlay('coffee-big')"); pg.wait_for_timeout(200)
-    ok('⋯ menu offers Split & freeze', pg.locator('.card-edit-overlay.visible button', has_text='Split').count()==1)
-    pg.locator('.card-edit-overlay.visible button', has_text='Split').click(); pg.wait_for_timeout(500)
+    ok('⋯ menu offers Split & freeze', pg.locator('#as-list .as-row', has_text='Split').count()==1)
+    pg.locator('#as-list .as-row', has_text='Split').click(); pg.wait_for_timeout(500)
     ok('split sheet opens', pg.locator('#modal-split.open').count()==1)
     ok('defaults: 4 bags, keep 1 out', pg.inner_text('#split-count')=='4' and pg.inner_text('#split-keep')=='1')
     ok('bag size from what is left (985g / 4)', 'Equal bags of 246g' in pg.inner_text('#split-count-sub'), pg.inner_text('#split-count-sub'))

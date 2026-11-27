@@ -32,9 +32,9 @@ with sync_playwright() as p:
     pg.screenshot(path='shots/tb_dark.png')
     # ⋯ menu on tile
     pg.locator('#coffees-list .tile-more').first.click(); pg.wait_for_timeout(250)
-    ok('⋯ opens menu', pg.evaluate("[...document.querySelectorAll('.card-edit-overlay.visible')].filter(o=>o.getClientRects().length).length")==1)
+    ok('⋯ opens menu', pg.locator('#modal-actions.open').count()==1)
     ok('⋯ did not open coffee', pg.locator('.btn-delete-coffee').count()==0)
-    pg.screenshot(path='shots/tb_menu.png'); pg.evaluate("hideAllOverlays()")
+    pg.screenshot(path='shots/tb_menu.png'); pg.evaluate("hideAllOverlays()"); pg.wait_for_timeout(350)
     # tap opens coffee
     pg.locator('#coffees-list .tile-body').first.click(); pg.wait_for_timeout(500); ok('tap opens coffee page', pg.locator('.btn-delete-coffee').count()==1)
     pg.evaluate("restoreCoffeeList()"); pg.wait_for_timeout(300)

@@ -45,15 +45,15 @@ with sync_playwright() as p:
     pg.tap('.view-toggle button[data-layout=grid], button[data-layout=grid]'); pg.wait_for_timeout(300); ok('layout toggle', pg.evaluate("appSettings.coffeeLayout")=='grid')
     # card menu: ⋯ then tapping elsewhere on the tile must not also open the coffee
     pg.locator('#view-coffees .card-more').first.tap(); pg.wait_for_timeout(300)
-    ok('⋯ opens the menu without opening the coffee', pg.locator('#view-coffees .card-edit-overlay.visible').count()==1 and 'attempt' not in pg.inner_text('#view-coffees').lower())
-    pg.locator('#view-coffees .card-edit-overlay.visible button', has_text='Edit').tap(); pg.wait_for_timeout(500)
+    ok('⋯ opens the menu without opening the coffee', pg.locator('#modal-actions.open').count()==1 and 'attempt' not in pg.inner_text('#view-coffees').lower())
+    pg.locator('#as-list .as-row', has_text='Edit').tap(); pg.wait_for_timeout(500)
     ok('menu Edit opens the form filled in', pg.locator('#modal-coffee.open').count()==1 and pg.input_value('#c-name')=='Tap Coffee')
     pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
     # right-click / long-press menu
-    pg.evaluate("document.querySelectorAll('.card-edit-overlay').forEach(e=>e.classList.remove('visible'))")
+    pg.evaluate("closeModal('modal-actions')"); pg.wait_for_timeout(300)
     prevented=pg.evaluate("(()=>{const w=document.querySelector('#view-coffees .card-wrap'); const e=new MouseEvent('contextmenu',{bubbles:true,cancelable:true}); w.dispatchEvent(e); return e.defaultPrevented})()")
-    ok('context menu opens the card menu and suppresses the browser menu', prevented and pg.locator('#view-coffees .card-edit-overlay.visible').count()==1)
-    pg.evaluate("document.querySelectorAll('.card-edit-overlay').forEach(e=>e.classList.remove('visible'))")
+    ok('context menu opens the card menu and suppresses the browser menu', prevented and pg.locator('#modal-actions.open').count()==1)
+    pg.evaluate("closeModal('modal-actions')"); pg.wait_for_timeout(300)
     pg.locator('#view-coffees .coffee-card').first.tap(position={'x':60,'y':150}); pg.wait_for_timeout(500)
     ok('tapping a tile opens the coffee', pg.evaluate("!!detailShownId"))
     # settings switches

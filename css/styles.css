@@ -1198,3 +1198,26 @@
   .tr-fill { height:100%; border-radius:4px; }
   .tr-fill.fol { background:#3D9468; } .tr-fill.own { background:#9a8a6a; }
   .tr-foot { font-size:11px; color:var(--text-muted); margin-top:10px; line-height:1.5; }
+
+  /* ---- Actions sheet: the ⋯ menu for a coffee or brew (v3.67) ---- */
+  #modal-actions .as-modal { padding:0 0 calc(14px + env(safe-area-inset-bottom)); }
+  .as-head { display:flex; gap:12px; align-items:center; padding:2px 20px 12px; border-bottom:1px solid var(--border); }
+  .as-head[hidden] { display:none; }
+  .as-thumb { width:44px; height:44px; border-radius:10px; object-fit:cover; flex-shrink:0; }
+  .as-thumb-blank { background:var(--crema); opacity:.55; }
+  .as-titles { min-width:0; }
+  .as-name { font-size:16px; font-weight:600; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .as-sub { font-size:12px; color:var(--text-muted); margin-top:2px; line-height:1.4; }
+  .as-list { padding:6px 0 0; }
+  .as-row { display:flex; align-items:center; gap:16px; width:100%; min-height:52px; padding:10px 22px; border:none; background:none; text-align:left; font-family:var(--font-text); font-size:15px; color:var(--text); cursor:pointer; }
+  .as-row:active { background:rgba(0,0,0,.05); }
+  .as-row .ico { flex-shrink:0; opacity:.8; }
+  .as-row small { display:block; font-size:11px; color:var(--text-muted); margin-top:1px; }
+  .as-row.primary { font-weight:600; }
+  .as-row.danger { color:#b3392c; }
+  .as-sep { border-top:1px solid var(--border); margin:6px 0; }
+  body.dark-mode .as-head, body.dark-mode .as-sep { border-color:var(--dm-border); }
+  body.dark-mode .as-name, body.dark-mode .as-row { color:var(--dm-text); }
+  body.dark-mode .as-row:active { background:rgba(255,255,255,.06); }
+  body.dark-mode .as-row.danger { color:#e07b6e; }
+  body.dark-mode .as-sub, body.dark-mode .as-row small { color:var(--dm-text-muted); }

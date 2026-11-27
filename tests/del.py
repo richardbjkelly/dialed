@@ -11,7 +11,7 @@ with sync_playwright() as p:
     # via card menu
     pg.evaluate("showView('coffees')"); pg.wait_for_timeout(300); pg.locator("#coffees-list .card-more").first.click(); pg.wait_for_timeout(200)
     pg.screenshot(path='shots/del_menu.png')
-    pg.locator(".card-edit-overlay.visible >> text=Delete").click(); pg.wait_for_timeout(300)
+    pg.locator("#as-list .as-row", has_text="Delete").click(); pg.wait_for_timeout(300)
     print('confirm:', pg.inner_text('#confirm-delete-title'), pg.inner_text('#confirm-delete-subtitle'))
     pg.screenshot(path='shots/del_confirm.png')
     pg.click('#confirm-delete-btn'); pg.wait_for_timeout(400)

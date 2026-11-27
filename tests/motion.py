@@ -54,9 +54,9 @@ with sync_playwright() as p:
     pg.evaluate("restoreCoffeeList()"); pg.wait_for_timeout(300)
     # ⋯ menu on card still works and does not open detail
     pg.locator('#coffees-list .card-more').first.click(); pg.wait_for_timeout(250)
-    ok('card menu opens', pg.locator('.card-edit-overlay.visible').count()==1)
+    ok('card menu opens', pg.locator('#modal-actions.open').count()==1)
     ok('card menu did not navigate', pg.locator('.btn-delete-coffee').count()==0)
-    pg.evaluate("hideAllOverlays()")
+    pg.evaluate("hideAllOverlays()"); pg.wait_for_timeout(350)
     # nav tab press
     nav = pg.locator('.nav-tab').nth(2); nb = nav.bounding_box()
     pg.mouse.move(nb['x']+nb['width']/2, nb['y']+nb['height']/2); pg.mouse.down(); pg.wait_for_timeout(200)

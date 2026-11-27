@@ -266,6 +266,7 @@ function confirmDeleteBrew(id) {
 
 function hideAllOverlays() {
   document.querySelectorAll('.card-edit-overlay').forEach(el => el.classList.remove('visible'));
+  closeModal('modal-actions');
 }
 // ==================== LONG PRESS ====================
 let longPressTimer = null, lpStartX = 0, lpStartY = 0, suppressNextClick = false;
@@ -289,13 +290,85 @@ document.addEventListener('click', e => {
 // The same brew can be on screen twice (Overview "Recent brews" and a coffee's Brew Log, one of them hidden),
 // so open the menu on the copy that's actually visible
 function overlaysFor(key) { return [...document.querySelectorAll('[data-overlay]')].filter(o => o.dataset.overlay === key); }
+// The ⋯ menu and long press open a sheet from the bottom, built from the card's own list of actions
+// (the hidden overlay keeps deciding which actions apply, e.g. Freeze or Thaw).
+const AS_ICONS = {
+  plan: '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>',
+  trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  freeze: '<path d="M12 2v20M4.9 7l14.2 10M4.9 17L19.1 7"/>',
+  thaw: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  split: '<rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/>',
+  finish: '<path d="M5 12l5 5L20 7"/>',
+  reopen: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
+  del: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  dot: '<circle cx="12" cy="12" r="1.5"/>'
+};
+function asIconFor(label) {
+  const l = label.toLowerCase();
+  return l.startsWith('plan') ? 'plan' : l.startsWith('edit') ? 'edit' : l.startsWith('trend') ? 'trend' : l.startsWith('split') ? 'split'
+    : l.includes('thaw') ? 'thaw' : l.includes('freeze') ? 'freeze' : l.startsWith('finish') ? 'finish' : l.startsWith('reopen') ? 'reopen'
+    : l.startsWith('repeat') || l.startsWith('brew again') || l.startsWith('use') ? 'repeat' : l.startsWith('delete') ? 'del' : 'dot';
+}
+let actionSheetKey = null, sheetActions = [];
+// Run the card's own action for a sheet row: same checked list of calls as a tap on the card would run
+function runSheetAction(i) {
+  const a = sheetActions[i]; closeModal('modal-actions'); if (!a) return;
+  const steps = parseAction(a.code) || [];
+  for (const st of steps) { if (st.prevent || st.stop) continue;
+    st.fn.apply(a.el, st.args.map(x => 'v' in x ? x.v : x.ref === 'this' ? a.el : x.ref === 'event' ? { stopPropagation() {}, preventDefault() {} } : a.el[x.prop])); }
+}
 function showEditOverlay(key) {
-  document.querySelectorAll('.card-edit-overlay').forEach(el=>el.classList.remove('visible'));
+  document.querySelectorAll('.card-edit-overlay').forEach(el => el.classList.remove('visible'));
   const all = overlaysFor(key);
   const el = all.find(o => o.closest('.card-wrap')?.getClientRects().length) || all[0];
-  if (el) el.classList.add('visible');
+  if (!el) return;
+  const [type, ...rest] = key.split('-'), id = rest.join('-');
+  const isCoffee = type === 'coffee' || type === 'coffeefz';
+  const c = isCoffee ? state.coffees.find(x => x.id === id) : null;
+  const r = !isCoffee ? state.recipes.find(x => x.id === id) : null;
+  const rc = r ? state.coffees.find(x => x.id === r.coffeeId) : null;
+  // Header: who this menu is for
+  let head = '';
+  if (c) {
+    const age = roastAgeAt(c, Date.now());
+    const sub = [c.roaster, originView(c).country, age !== null ? `${age} day${age === 1 ? '' : 's'} off roast` : ''].filter(Boolean).map(escHtml).join(' · ');
+    head = `${c.labelPhoto ? `<img class="as-thumb" src="${photoUrl(c)}" alt="">` : `<div class="as-thumb as-thumb-blank" aria-hidden="true"></div>`}
+      <div class="as-titles"><div class="as-name" id="as-name">${escHtml(c.name)}</div><div class="as-sub">${sub}</div></div>`;
+  } else if (r) {
+    const when = r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+    head = `<div class="as-titles"><div class="as-name" id="as-name">${escHtml(rc ? rc.name : 'Brew')}</div><div class="as-sub">${[brewRecipeLabel(r), r.grind ? 'grind ' + escHtml(r.grind) : '', when].filter(Boolean).join(' · ')}</div></div>`;
+  }
+  // Rows: the card's own actions, in order, without Cancel; Delete last, in red, on its own
+  const noun = isCoffee ? 'coffee' : 'brew';
+  const last = c ? brewsFor(c.id).sort((a, b) => tsOf(b) - tsOf(a))[0] : null;
+  let rows = '', del = '';
+  sheetActions = [];
+  el.querySelectorAll('.edit-overlay-btn').forEach(b => {
+    let label = b.textContent.replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]+/u, '').replace(/…$|\.\.\.$/, '');
+    const act = b.getAttribute('data-on-click') || '';
+    if (!label || /^cancel$/i.test(label)) return;
+    let sub = '';
+    if (/^plan next/i.test(label)) { label = 'Plan next brew'; sub = r ? 'From this brew' : last ? `From your last ${escHtml(last.method)}` : ''; }
+    else if (/^finish$/i.test(label)) label = 'Finish bag';
+    else if (/^split/i.test(label)) sub = 'Freeze part of the bag in portions';
+    else if (/^edit$/i.test(label)) label = `Edit ${noun}`;
+    else if (/^delete$/i.test(label)) label = `Delete ${noun}`;
+    const k = asIconFor(label);
+    sheetActions.push({ code: act, el: b }); const ix = sheetActions.length - 1;
+    const html = `<button type="button" class="as-row${k === 'del' ? ' danger' : ''}${k === 'plan' ? ' primary' : ''}" data-on-click="runSheetAction(${ix})">
+      <svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${AS_ICONS[k]}</svg>
+      <span class="as-label">${escHtml(label)}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+    if (k === 'del') del = html; else if (k === 'plan') rows = html + rows; else rows += html;   // Plan next first, Delete last
+  });
+  document.getElementById('as-head').innerHTML = head;
+  document.getElementById('as-head').hidden = !head;
+  document.getElementById('as-list').innerHTML = rows + (del ? `<div class="as-sep" role="separator"></div>${del}` : '');
+  actionSheetKey = key;
+  openModal('modal-actions');
 }
-function hideEditOverlay(key) { overlaysFor(key).forEach(el => el.classList.remove('visible')); }
+function hideEditOverlay(key) { overlaysFor(key).forEach(el => el.classList.remove('visible')); if (!key || key === actionSheetKey) closeModal('modal-actions'); }
 document.addEventListener('touchstart', e=>{
   if(!e.target.closest('.card-edit-overlay')&&!e.target.closest('.recipe-entry')&&!e.target.closest('.coffee-card'))
     document.querySelectorAll('.card-edit-overlay').forEach(el=>el.classList.remove('visible'));

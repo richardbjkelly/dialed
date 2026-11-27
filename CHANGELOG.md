@@ -1398,6 +1398,11 @@ No visible changes — two structural changes behind the scenes.
 *27 November 2026*
 
 - **Plan next from the coffee library:** a coffee's ⋯ menu (or a long press on its card) now starts with **Plan next**. It opens the Plan next brew sheet from your most recent brew of that coffee, and **Add to Up next** queues it. It's left out of the menu for coffees with no brews yet
+- **Tidier menus:** the ⋯ menu (and a long press) for a coffee or a brew now opens a sheet from the bottom instead of covering the card with buttons
+  - A header says what it's for: the coffee's photo, name, roaster, country and days off roast, or the brew's coffee, recipe, grind and date
+  - Then a plain list with an icon for each action: **Plan next brew** first (with "From your last AeroPress" or "From this brew"), then Edit, Trends, Freeze or Thaw, **Split & freeze** (with "Freeze part of the bag in portions"), and Finish bag or Reopen
+  - **Delete** is on its own at the bottom, in red, and still asks to confirm
+  - Tap outside, swipe back or press Escape to close it; there's no Cancel button
 
 ## Pending / Roadmap
 - Rebuild the APK once to pick up the new cup icon

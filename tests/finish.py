@@ -15,8 +15,8 @@ with sync_playwright() as p:
     # 1. Library ⋯ → Finish
     pg.evaluate("showView('coffees')"); pg.wait_for_timeout(400)
     tile=pg.locator('#coffees-list .card-wrap', has_text='Supernova'); tile.locator('.card-more').click(); pg.wait_for_timeout(250)
-    ok('menu shows Finish', tile.locator('.card-edit-overlay.visible >> text=✓ Finish').count()==1)
-    tile.locator('text=✓ Finish').click(); pg.wait_for_timeout(450)
+    ok('menu shows Finish', pg.locator('#as-list .as-row', has_text='Finish bag').count()==1)
+    pg.locator('#as-list .as-row', has_text='Finish bag').click(); pg.wait_for_timeout(450)
     ok('finish sheet opens', pg.locator('#modal-finish.open').count()==1)
     ok('summary shows brews', '2 brews logged' in pg.inner_text('#finish-summary') and 'best brew 8/10' in pg.inner_text('#finish-summary'), pg.inner_text('#finish-summary'))
     ok('existing rating prefilled', pg.locator('#finish-rating button.on').count()==7)
@@ -29,10 +29,10 @@ with sync_playwright() as p:
     ok('finished moved to bottom', pg.eval_on_selector_all('#coffees-list .coffee-card-name','es=>es.map(e=>e.childNodes[0].textContent.trim())')[-1]=='Supernova')
     # Reopen from menu is immediate, keeps ratings
     tile=pg.locator('#coffees-list .card-wrap', has_text='Supernova'); tile.locator('.card-more').click(); pg.wait_for_timeout(250)
-    tile.locator('text=↺ Reopen').click(); pg.wait_for_timeout(400)
+    pg.locator('#as-list .as-row', has_text='Reopen').click(); pg.wait_for_timeout(400)
     c=cf('c1'); ok('reopen', not c.get('finishedBag') and c.get('rating')==9, c)
     # 2. Not now cancels without finishing
-    tile=pg.locator('#coffees-list .card-wrap', has_text='Pepe'); tile.locator('.card-more').click(); pg.wait_for_timeout(250); tile.locator('text=✓ Finish').click(); pg.wait_for_timeout(400)
+    tile=pg.locator('#coffees-list .card-wrap', has_text='Pepe'); tile.locator('.card-more').click(); pg.wait_for_timeout(250); pg.locator('#as-list .as-row', has_text='Finish bag').click(); pg.wait_for_timeout(400)
     pg.click('#modal-finish >> text=Not now'); pg.wait_for_timeout(400)
     ok('not now leaves active', not cf('c2').get('finishedBag'))
     # finish with no rating allowed
